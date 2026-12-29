@@ -11,9 +11,9 @@ Endpoints (all under /v1):
   GET  /health          service status
   GET  /v1/metrics      model/GPU state for ops
 
-ZeroGPU: GPU-bound inference is wrapped in @spaces.GPU so Hugging Face
-allocates, queues, and releases the GPU automatically. Models are loaded
-lazily once per GPU lease and reused across turns within that lease.
+ZeroGPU: HF Spaces ZeroGPU hardware exposes CUDA devices natively. Models
+are loaded lazily on first request and kept resident for the life of the
+container, reused across turns within the same lease.
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ from threading import Lock
 from typing import Optional
 
 import numpy as np
-import spaces
 import torch
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -67,7 +66,7 @@ from stt import WhisperSTT
 from tts import KokoroTTS
 
 # ---------------------------------------------------------------------------
-# Global singletons (loaded lazily inside @spaces.GPU functions)
+# Global singletons (loaded lazily on first request)
 # ---------------------------------------------------------------------------
 _stt: Optional[WhisperSTT] = None
 _tts: Optional[KokoroTTS] = None
@@ -120,38 +119,6 @@ def _record_error(state: str, code: str, message: str) -> None:
         "message": message,
         "at": _now_iso(),
     }
-
-
-# ---------------------------------------------------------------------------
-# GPU-bound inference (ZeroGPU manages allocation/queueing/duration)
-# ---------------------------------------------------------------------------
-
-@spaces.GPU(duration=SETTINGS.GPU_DURATION_SECONDS)
-def _gpu_transcribe(wav_path: str) -> str:
-    global _stt
-    with _stt_lock:
-        if _stt is None:
-            _stt = WhisperSTT(
-                model_id=SETTINGS.STT_MODEL_ID,
-                chunk_seconds=SETTINGS.WHISPER_CHUNK_SECONDS,
-            )
-            _stt.load()
-    return _stt.transcribe(wav_path)
-
-
-@spaces.GPU(duration=SETTINGS.GPU_DURATION_SECONDS)
-def _gpu_synthesize(text: str, voice: str, speed: float):
-    global _tts
-    with _tts_lock:
-        if _tts is None:
-            _tts = KokoroTTS(
-                model_id=SETTINGS.TTS_MODEL_ID,
-                voice=SETTINGS.TTS_VOICE,
-                speed=SETTINGS.TTS_SPEED,
-                sample_rate=SETTINGS.TTS_SAMPLE_RATE,
-            )
-            _tts.load()
-    return _tts.synthesize(text, voice=voice, speed=speed)
 
 
 def _check_api_key(request: Request) -> Optional[JSONResponse]:
@@ -208,6 +175,47 @@ def _save_upload(upload: UploadFile, request_id: str) -> Path:
 def _audio_url(request: Request, name: str) -> str:
     base = str(request.base_url).rstrip("/")
     return f"{base}{API_PREFIX}/audio/{name}"
+
+
+def _ensure_cuda() -> None:
+    """Ensure CUDA is available; raise a structured error if not."""
+    if not torch.cuda.is_available():
+        raise VoiceError(
+            "error",
+            CODE_GPU_UNAVAILABLE,
+            "CUDA is not available on this Space. ZeroGPU hardware is required.",
+            http_status=503,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Lazy model loading (no spaces.GPU — CUDA is native on ZeroGPU hardware)
+# ---------------------------------------------------------------------------
+
+def _load_stt() -> WhisperSTT:
+    global _stt
+    with _stt_lock:
+        if _stt is None:
+            _stt = WhisperSTT(
+                model_id=SETTINGS.STT_MODEL_ID,
+                chunk_seconds=SETTINGS.WHISPER_CHUNK_SECONDS,
+            )
+            _stt.load()
+    return _stt
+
+
+def _load_tts() -> KokoroTTS:
+    global _tts
+    with _tts_lock:
+        if _tts is None:
+            _tts = KokoroTTS(
+                model_id=SETTINGS.TTS_MODEL_ID,
+                voice=SETTINGS.TTS_VOICE,
+                speed=SETTINGS.TTS_SPEED,
+                sample_rate=SETTINGS.TTS_SAMPLE_RATE,
+            )
+            _tts.load()
+    return _tts
 
 
 # ---------------------------------------------------------------------------
@@ -278,6 +286,8 @@ def transcribe(request: Request, file: UploadFile = File(...)):
     if size_limit is not None:
         return size_limit
 
+    _ensure_cuda()
+
     in_path: Optional[Path] = None
     trim_path: Optional[Path] = None
     try:
@@ -317,7 +327,8 @@ def transcribe(request: Request, file: UploadFile = File(...)):
         write_wav(trim_path, trimmed, sr)
 
         try:
-            text = _gpu_transcribe(str(trim_path))
+            stt = _load_stt()
+            text = stt.transcribe(str(trim_path))
         except VoiceError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -390,6 +401,8 @@ def synthesize(request: Request, payload: SynthesizeRequest):
             request_id=request_id,
         ).http_response(request_id)
 
+    _ensure_cuda()
+
     voice = payload.voice or SETTINGS.TTS_VOICE
     speed = payload.speed if payload.speed is not None else SETTINGS.TTS_SPEED
     try:
@@ -398,7 +411,8 @@ def synthesize(request: Request, payload: SynthesizeRequest):
         speed = SETTINGS.TTS_SPEED
 
     try:
-        audio, sample_rate = _gpu_synthesize(text, voice, speed)
+        tts = _load_tts()
+        audio, sample_rate = tts.synthesize(text, voice=voice, speed=speed)
     except VoiceError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -441,6 +455,8 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
     size_limit = _check_upload_size(request)
     if size_limit is not None:
         return size_limit
+
+    _ensure_cuda()
 
     in_path: Optional[Path] = None
     trim_path: Optional[Path] = None
@@ -487,7 +503,8 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
         # --- STT ---
         t0 = time.perf_counter()
         try:
-            text = _gpu_transcribe(str(trim_path))
+            stt = _load_stt()
+            text = stt.transcribe(str(trim_path))
         except VoiceError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -510,7 +527,8 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
 
         t1 = time.perf_counter()
         try:
-            audio, sample_rate = _gpu_synthesize(
+            tts = _load_tts()
+            audio, sample_rate = tts.synthesize(
                 text,
                 voice=body_voice,
                 speed=body_speed,
