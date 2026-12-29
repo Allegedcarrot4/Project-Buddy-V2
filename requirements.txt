@@ -1,7 +1,7 @@
 # Project Buddy V2 — HF Spaces voice proxy backend
 # English-only STT (Whisper large-v3-turbo) + TTS (Kokoro-82M) for ESP32-S3.
 
-gradio>=4.40.0,<5
+gradio>=5.0.0,<6
 spaces>=0.9.0
 torch>=2.1.0
 transformers>=4.45.0

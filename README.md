@@ -1,3 +1,14 @@
+---
+title: Project Buddy V2 — Voice Proxy
+emoji: 🤖
+colorFrom: blue
+colorTo: indigo
+sdk: gradio
+sdk_version: 5.0.0
+app_file: app.py
+pinned: false
+---
+
 # Project Buddy V2 — Voice Proxy Backend
 
 English-only voice proxy for an ESP32-S3 companion robot
