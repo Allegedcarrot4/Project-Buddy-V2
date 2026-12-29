@@ -25,7 +25,6 @@ from pathlib import Path
 from threading import Lock
 from typing import Optional
 
-import gradio as gr
 import numpy as np
 import spaces
 import torch
@@ -81,6 +80,33 @@ _last_error: Optional[dict] = None
 TMP_DIR = SETTINGS.TMP_DIR
 TMP_DIR.mkdir(parents=True, exist_ok=True)
 
+# ---------------------------------------------------------------------------
+# FastAPI app (served directly by HF Spaces)
+# ---------------------------------------------------------------------------
+
+app = FastAPI(title="Project Buddy V2 Voice Proxy")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ---------------------------------------------------------------------------
+# Request / response models
+# ---------------------------------------------------------------------------
+
+class SynthesizeRequest(BaseModel):
+    text: str
+    voice: Optional[str] = None
+    speed: Optional[float] = None
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -127,35 +153,6 @@ def _gpu_synthesize(text: str, voice: str, speed: float):
             _tts.load()
     return _tts.synthesize(text, voice=voice, speed=speed)
 
-
-# ---------------------------------------------------------------------------
-# Gradio app + custom FastAPI routes (Gradio serves demo.app)
-# ---------------------------------------------------------------------------
-
-demo = gr.Blocks()
-app: FastAPI = demo.app
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# ---------------------------------------------------------------------------
-# Request / response models
-# ---------------------------------------------------------------------------
-
-class SynthesizeRequest(BaseModel):
-    text: str
-    voice: Optional[str] = None
-    speed: Optional[float] = None
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _check_api_key(request: Request) -> Optional[JSONResponse]:
     if SETTINGS.SPACE_API_KEY is None:
@@ -222,9 +219,6 @@ def health(request: Request):
     auth = _check_api_key(request)
     if auth is not None:
         return auth
-    # On ZeroGPU, CUDA is only visible inside a @spaces.GPU lease, so a
-    # False reading here does not mean the service is down. Overall health
-    # is keyed on the app responding; gpu_cuda is best-effort/ephemeral.
     gpu_ok = torch.cuda.is_available()
     return JSONResponse(
         status_code=200,
@@ -585,19 +579,4 @@ def audio(name: str):
     return FileResponse(path, media_type="audio/wav")
 
 
-# Minimal Gradio UI for manual smoke testing (not required by the ESP32 client).
-with demo:
-    gr.Markdown("## Project Buddy V2 — Voice Proxy")
-    gr.Markdown(
-        "English-only voice proxy for ESP32-S3 companion robot. "
-        "Programmatic endpoints under ``/v1``:\n"
-        "- POST /v1/transcribe\n"
-        "- POST /v1/synthesize\n"
-        "- POST /v1/voice-turn\n"
-        "- GET /v1/audio/{name}\n"
-        "- GET /health\n"
-        "- GET /v1/metrics"
-    )
-
-
-__all__ = ["app", "demo"]
+__all__ = ["app"]
