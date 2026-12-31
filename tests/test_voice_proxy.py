@@ -496,6 +496,45 @@ class AppEndpointTests(unittest.TestCase):
                 200,
             )
 
+    def test_api_key_checked_before_validation_and_routing(self):
+        with mock.patch.object(config.SETTINGS, "API_KEY", "s3cret"):
+            # Missing key + missing JSON field: auth wins over validation.
+            r = self.client.post("/v1/synthesize", json={})
+            self.assertEqual(r.status_code, 401)
+            self.assertEqual(r.json()["code"], "auth_required")
+            # Missing key + malformed JSON body: still 401.
+            r = self.client.post(
+                "/v1/synthesize",
+                content=b"{not json",
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(r.status_code, 401)
+            self.assertEqual(r.json()["code"], "auth_required")
+            # Missing key + unknown /v1 path: 401, existence not revealed.
+            r = self.client.get("/v1/does-not-exist")
+            self.assertEqual(r.status_code, 401)
+            self.assertEqual(r.json()["code"], "auth_required")
+            # Missing key + oversized upload declared: still 401.
+            r = self.client.post(
+                "/v1/transcribe",
+                content=b"x",
+                headers={
+                    "Content-Type": "audio/wav",
+                    "Content-Length": str(50 * 1024 * 1024),
+                },
+            )
+            self.assertEqual(r.status_code, 401)
+            # Non-ASCII wrong key is rejected cleanly (not a 500).
+            r = self.client.get(
+                "/v1/metrics",
+                headers=[(b"X-API-Key", "wr\u00f6ng".encode("latin-1"))],
+            )
+            self.assertEqual(r.status_code, 401)
+            self.assertEqual(r.json()["code"], "auth_required")
+            self.assertEqual(r.headers.get("X-Request-Id"), r.json()["request_id"])
+            # Auth header is not required for public paths.
+            self.assertEqual(self.client.get("/").status_code, 200)
+
 
 class ModelWrapperTests(unittest.TestCase):
     def test_stt_load_uses_cpu_float32_and_english_for_multilingual(self):

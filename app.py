@@ -187,23 +187,6 @@ def _prune_audio_cache(protect: Optional[str] = None) -> None:
                     _safe_unlink(path)
 
 
-def _check_api_key(request: Request) -> Optional[JSONResponse]:
-    configured = SETTINGS.API_KEY
-    if configured is None:
-        return None
-    supplied = request.headers.get(API_KEY_HEADER)
-    if supplied is None or not hmac.compare_digest(supplied, configured):
-        rid = new_request_id()
-        return make_error(
-            STATE_ERROR,
-            CODE_AUTH_REQUIRED,
-            f"Missing or invalid {API_KEY_HEADER} header.",
-            http_status=401,
-            request_id=rid,
-        ).http_response()
-    return None
-
-
 def _check_upload_size(request: Request, request_id: str) -> Optional[JSONResponse]:
     """Reject oversized uploads before they are read into memory."""
     length = request.headers.get("content-length")
@@ -353,6 +336,39 @@ app = FastAPI(
     version=SERVICE_VERSION,
     lifespan=_lifespan,
 )
+
+
+@app.middleware("http")
+async def _api_key_middleware(request: Request, call_next):
+    """Require ``X-API-Key`` on ``/v1/*`` when ``API_KEY`` is configured.
+
+    Runs before routing, body parsing and validation, so unauthenticated
+    callers cannot probe schemas or trigger any processing. ``/`` and
+    ``/health`` stay public for Fly.io health checks. Registered before
+    CORS so CORS wraps this middleware and adds headers to 401 responses.
+    """
+    configured = SETTINGS.API_KEY
+    path = request.url.path
+    is_api = path == API_PREFIX or path.startswith(API_PREFIX + "/")
+    if configured is not None and is_api:
+        supplied = request.headers.get(API_KEY_HEADER)
+        # Compare bytes: compare_digest rejects non-ASCII str values, which
+        # would otherwise turn a malformed header into a 500.
+        valid = supplied is not None and hmac.compare_digest(
+            supplied.encode("utf-8", "replace"), configured.encode("utf-8")
+        )
+        if not valid:
+            rid = new_request_id()
+            return make_error(
+                STATE_ERROR,
+                CODE_AUTH_REQUIRED,
+                f"Missing or invalid {API_KEY_HEADER} header.",
+                http_status=401,
+                request_id=rid,
+            ).http_response(rid)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -483,9 +499,6 @@ def health():
 
 @app.get(f"{API_PREFIX}/metrics")
 def metrics(request: Request):
-    auth = _check_api_key(request)
-    if auth is not None:
-        return auth
     return _json_response(
         {
             "state": STATE_SUCCESS,
@@ -517,10 +530,6 @@ def metrics(request: Request):
 @app.post(f"{API_PREFIX}/transcribe")
 def transcribe(request: Request, file: UploadFile = File(...)):
     request_id = new_request_id()
-    auth = _check_api_key(request)
-    if auth is not None:
-        return auth
-
     size_error = _check_upload_size(request, request_id)
     if size_error is not None:
         return size_error
@@ -597,10 +606,6 @@ def synthesize(request: Request, payload: SynthesizeRequest):
     ``audio/wav`` bytes to play on the MAX98357A (no on-device decode).
     """
     request_id = new_request_id()
-    auth = _check_api_key(request)
-    if auth is not None:
-        return auth
-
     text = payload.text or ""
     if not text.strip():
         return make_error(
@@ -671,10 +676,6 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
     MAX98357A (no on-device codec decode).
     """
     request_id = new_request_id()
-    auth = _check_api_key(request)
-    if auth is not None:
-        return auth
-
     size_error = _check_upload_size(request, request_id)
     if size_error is not None:
         return size_error
@@ -793,10 +794,6 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
 
 @app.get(f"{API_PREFIX}/audio/{{name}}")
 def audio(request: Request, name: str):
-    auth = _check_api_key(request)
-    if auth is not None:
-        return auth
-
     rid = new_request_id()
     if not AUDIO_NAME_RE.fullmatch(name):
         return make_error(

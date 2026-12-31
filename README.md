@@ -34,7 +34,11 @@ and stays downloadable for `AUDIO_TTL_SECONDS` (default 1 hour). The ESP32
 GETs it and streams the WAV bytes to the MAX98357A.
 
 If `API_KEY` is configured, all `/v1/*` requests must send
-`X-API-Key: <key>`. `/` and `/health` remain public for health checks.
+`X-API-Key: <key>`. The key is checked in middleware before routing,
+body parsing or validation, so unauthenticated requests always get
+`401 auth_required` — even for unknown `/v1/*` paths, malformed JSON,
+invalid fields or oversized uploads. `/` and `/health` remain public for
+health checks. The key is compared in constant time.
 
 ### Example: voice turn
 
@@ -169,7 +173,8 @@ fly secrets set API_KEY=<random-key> -a <app-name>
 
 ```bash
 curl https://<app-name>.fly.dev/health
-curl https://<app-name>.fly.dev/v1/metrics
+# When API_KEY is set, /v1/* requires the header (without it: 401 auth_required):
+curl -H "X-API-Key: $API_KEY" https://<app-name>.fly.dev/v1/metrics
 ```
 
 ## Local development
@@ -188,10 +193,12 @@ the earlier Hugging Face Spaces deployment path; they are not used on Fly.io.
 python tests/test_voice_proxy.py
 ```
 
-36 offline unit/API tests cover config, structured errors, WAV handling and
-silence trimming, endpoint validation/auth, structured 404/405/422 envelopes,
-audio TTL/cache eviction, the TTS-output cleanup regression, and CPU/CUDA
-model wrapper selection. They stub inference, so no models or GPU are needed.
+37 offline unit/API tests cover config, structured errors, WAV handling and
+silence trimming, endpoint validation/auth (including auth running before
+validation/routing and non-ASCII key rejection), structured 404/405/422
+envelopes, audio TTL/cache eviction, the TTS-output cleanup regression, and
+CPU/CUDA model wrapper selection. They stub inference, so no models or GPU
+are needed.
 
 ## Project layout
 
