@@ -1,0 +1,41 @@
+# fly.toml app configuration file generated for project-buddy-v2 on 2026-12-31T17:34:53-05:00
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'project-buddy-v2'
+primary_region = 'sin'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  LOG_LEVEL = 'INFO'
+  PORT = '8080'
+  PRELOAD_MODELS = '1'
+  # whisper-base.en (~277 MB weights) fits alongside Kokoro-82M in 2 GB RAM.
+  # small.en / large-v3-turbo need a 4 GB+ Machine (small.en was OOM-killed
+  # on a 2 GB Machine on first transcription).
+  STT_MODEL_ID = 'openai/whisper-base.en'
+  TMP_DIR = '/tmp/project-buddy'
+  TTS_MODEL_ID = 'hexgrad/Kokoro-82M'
+  TTS_VOICE = 'af_bella'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+  [[http_service.checks]]
+    interval = '15s'
+    timeout = '5s'
+    grace_period = '15s'
+    method = 'GET'
+    path = '/health'
+
+[[vm]]
+  size = 'shared-cpu-2x'
+  memory = '2gb'

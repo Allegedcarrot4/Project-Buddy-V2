@@ -1,13 +1,18 @@
-# Project Buddy V2 — HF Spaces voice proxy backend
-# English-only STT (Whisper large-v3-turbo) + TTS (Kokoro-82M) for ESP32-S3.
-# Pure FastAPI app (no Gradio) served directly by HF Spaces.
+# Project Buddy V2 — voice proxy backend (FastAPI, CPU/CUDA)
+# English-only STT (Whisper) + TTS (Kokoro-82M) for the ESP32-S3 robot.
 
-spaces>=0.9.0
-torch>=2.1.0
-transformers>=4.45.0
+# torch is installed separately as a CPU-only wheel in the Dockerfile to
+# avoid pulling multi-GB CUDA libraries on a CPU host. Stay below 2.16:
+# torch.jit.script (used at import time by curated-transformers, pulled in
+# by misaki[en]) was removed in 2.16.
+torch>=2.1.0,<2.16
+# transformers 5.x introduces breaking pipeline changes; stay on 4.x.
+transformers>=4.45.0,<5
 numpy>=1.24.0
 fastapi>=0.104.0
 pydantic>=2.0.0
 uvicorn>=0.24.0
-# kokoro[g2p] pulls the hexgrad/Kokoro-82M inference stack (KModel, KPipeline).
-kokoro[g2p]>=0.1.0
+python-multipart>=0.0.9
+# Kokoro-82M inference stack (KModel, KPipeline). kokoro 0.9.4 requires
+# Python >=3.10,<3.13, so the Docker image uses python:3.12-slim.
+kokoro>=0.9.4,<0.10

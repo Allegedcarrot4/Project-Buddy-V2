@@ -1,0 +1,13 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv
+.env
+*.log
+fly.toml
+deploy_to_hf.py
+deploy_to_hf.ps1
+README.md

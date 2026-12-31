@@ -41,6 +41,7 @@ def read_wav(path: Path | str | io.BytesIO) -> Tuple[np.ndarray, int]:
             "error",
             CODE_INVALID_AUDIO,
             f"Cannot read WAV file: {exc}",
+            http_status=400,
         ) from exc
 
 
@@ -62,6 +63,7 @@ def _decode_wav(w) -> Tuple[np.ndarray, int]:
             "error",
             CODE_UNSUPPORTED_FORMAT,
             f"Unsupported WAV sample width: {sampwidth} bytes",
+            http_status=415,
         )
 
     if n_channels > 1:

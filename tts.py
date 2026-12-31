@@ -10,7 +10,7 @@ from errors import VoiceError, CODE_TTS_FAILED, CODE_MODEL_LOAD_FAILED
 
 
 class KokoroTTS:
-    """Lazy, singleton Kokoro TTS. Loads once per GPU lease."""
+    """Lazy, singleton Kokoro TTS loaded once and reused across requests."""
 
     def __init__(
         self,
@@ -18,11 +18,16 @@ class KokoroTTS:
         voice: str = "af_bella",
         speed: float = 1.0,
         sample_rate: int = 24000,
+        lang_code: str = "a",
+        device: str = "auto",
     ) -> None:
         self._model_id = model_id
         self._voice = voice
         self._speed = speed
         self._sample_rate = sample_rate
+        self._lang_code = lang_code
+        self._requested_device = device
+        self._device: Optional[str] = None
         self._model: Optional[object] = None
         self._pipeline: Optional[object] = None
         self._loaded = False
@@ -32,17 +37,35 @@ class KokoroTTS:
     def loaded(self) -> bool:
         return self._loaded
 
+    @property
+    def device(self) -> Optional[str]:
+        return self._device
+
     def load(self) -> None:
-        if self._loaded or self._load_error is not None:
+        if self._loaded:
             return
         try:
+            import torch
             from kokoro import KModel, KPipeline  # hexgrad/Kokoro-82M
 
-            model = KModel().cuda().eval()
-            pipeline = KPipeline(lang_code="a")
+            device = self._requested_device
+            if device == "auto":
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+            elif device.startswith("cuda") and not torch.cuda.is_available():
+                device = "cpu"
+
+            model = KModel(repo_id=self._model_id).to(device).eval()
+            pipeline = KPipeline(
+                lang_code=self._lang_code,
+                repo_id=self._model_id,
+                model=model,
+                device=device,
+            )
             self._model = model
             self._pipeline = pipeline
+            self._device = device
             self._loaded = True
+            self._load_error = None
         except Exception as exc:  # noqa: BLE001
             self._load_error = str(exc)
             raise VoiceError(
@@ -66,12 +89,17 @@ class KokoroTTS:
 
         try:
             chunks = []
-            for _gs, _ps, audio in self._pipeline(
+            for result in self._pipeline(
                 text,
                 voice=voice,
                 speed=speed,
                 split_pattern=r"\n+",
             ):
+                # kokoro >= 0.9 yields KPipeline.Result with an `.audio`
+                # attribute; older releases yield (gs, ps, audio) tuples.
+                audio = getattr(result, "audio", None)
+                if audio is None and isinstance(result, (tuple, list)) and len(result) >= 3:
+                    audio = result[2]
                 if audio is None:
                     continue
                 if hasattr(audio, "detach"):
@@ -102,7 +130,7 @@ class KokoroTTS:
 
         audio = np.concatenate(chunks).astype(np.float32)
 
-        # Soft-clip protection so the MAX98357A never receives clipped PCM.
+        # Soft normalization so the MAX98357A never receives clipped PCM.
         peak = float(np.max(np.abs(audio))) if audio.size else 0.0
         if peak > 0.0:
             audio = audio * (0.90 / peak)

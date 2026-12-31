@@ -1,12 +1,14 @@
 """Runtime configuration for the Project Buddy V2 voice proxy.
 
 All values are overridable through environment variables so the same
-image can be tuned for the HF Spaces free tier without code changes.
+image can be tuned for Fly.io (CPU) or any other Docker host without code
+changes.
 """
 
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 
@@ -38,8 +40,20 @@ class Settings:
     """Immutable-ish configuration namespace. Instantiate once at import."""
 
     # --- Hugging Face model identifiers -------------------------------------
+    # Default stays on Whisper large-v3-turbo as required for the project.
+    # CPU deployments (e.g. Fly.io) should override STT_MODEL_ID with a
+    # smaller model (fly.toml does this); the model id is purely env-driven.
     STT_MODEL_ID: str = _env("STT_MODEL_ID", "openai/whisper-large-v3-turbo")
     TTS_MODEL_ID: str = _env("TTS_MODEL_ID", "hexgrad/Kokoro-82M")
+
+    # --- Compute ------------------------------------------------------------
+    # "auto" -> CUDA when available, otherwise CPU. Also accepts "cpu",
+    # "cuda", "cuda:0".
+    DEVICE: str = _env("DEVICE", "auto")
+
+    # Load models in a background thread at startup so the first voice
+    # request does not pay the load/download cost.
+    PRELOAD_MODELS: bool = _env_bool("PRELOAD_MODELS", False)
 
     # --- Audio --------------------------------------------------------------
     # Whisper expects 16 kHz mono. The ESP32-S3 + INMP441 typically streams
@@ -50,7 +64,7 @@ class Settings:
     TTS_SAMPLE_RATE: int = _env_int("TTS_SAMPLE_RATE", 24000)
 
     # A companion robot speaks in short utterances. Cap input to bound
-    # Whisper compute and ZeroGPU queue time.
+    # Whisper compute and request duration.
     MAX_INPUT_SECONDS: float = _env_float("MAX_INPUT_SECONDS", 30.0)
 
     # Silence trimming (energy based, top_db relative to peak frame energy).
@@ -59,16 +73,10 @@ class Settings:
     SILENCE_MIN_SILENCE_MS: float = _env_float("SILENCE_MIN_SILENCE_MS", 250.0)
 
     # --- TTS voice -----------------------------------------------------------
-    # Kokoro-82M voices (e.g. af_bella, af_sarah, am_adam). Confirm against the
-    # pinned hexgrad/Kokoro-82M revision; override here if a revision renames
-    # the default speaker.
+    # Kokoro-82M voices (e.g. af_bella, af_sarah, am_adam, af_heart).
     TTS_VOICE: str = _env("TTS_VOICE", "af_bella")
     TTS_SPEED: float = _env_float("TTS_SPEED", 1.0)
-
-    # --- ZeroGPU / infrastructure -------------------------------------------
-    # Seconds to keep the GPU warm after an inference call so a back-to-back
-    # robot conversation reuses the loaded models instead of cold-starting.
-    GPU_DURATION_SECONDS: int = _env_int("GPU_DURATION_SECONDS", 300)
+    TTS_LANG_CODE: str = _env("TTS_LANG_CODE", "a")  # 'a' = American English
 
     # Maximum upload body bytes (multipart WAV). 30 s of 16-bit mono at
     # 16 kHz is ~960 kB; allow headroom for WAV headers/multipart overhead.
@@ -77,14 +85,21 @@ class Settings:
     WHISPER_CHUNK_SECONDS: int = _env_int("WHISPER_CHUNK_SECONDS", 30)
 
     # --- Ephemeral storage --------------------------------------------------
-    TMP_DIR: Path = Path(_env("TMP_DIR", "/tmp"))
+    TMP_DIR: Path = Path(
+        _env("TMP_DIR", str(Path(tempfile.gettempdir()) / "project-buddy-v2"))
+    )
+    # Synthesized WAV files are cached on disk for the client to download.
+    # They are deleted after AUDIO_TTL_SECONDS or when more than
+    # MAX_CACHED_AUDIO_FILES exist (oldest first).
     AUDIO_TTL_SECONDS: int = _env_int("AUDIO_TTL_SECONDS", 3600)
     MAX_CACHED_AUDIO_FILES: int = _env_int("MAX_CACHED_AUDIO_FILES", 200)
 
     # --- Optional lightweight auth ------------------------------------------
-    # If SPACE_API_KEY is set, every request must supply X-API-Key: <value>.
-    # Disabled by default because the ESP32 client is constrained.
-    SPACE_API_KEY: str | None = _env("SPACE_API_KEY", None) or None
+    # If API_KEY (or legacy SPACE_API_KEY) is set, every /v1 request must
+    # supply X-API-Key: <value>. / and /health stay public for health checks.
+    API_KEY: str | None = (
+        _env("API_KEY", _env("SPACE_API_KEY", "")) or None
+    )
 
     # --- Logging ------------------------------------------------------------
     LOG_LEVEL: str = _env("LOG_LEVEL", "INFO")

@@ -6,9 +6,10 @@ LVGL face UI can render deterministically:
   * success   - the turn completed
   * thinking  - accepted and being processed (transient, used while waiting)
   * error     - a recoverable processing failure; the client may retry
-  * retry     - a transient infrastructure failure (cold start, GPU busy);
-                the client should retry after ``retry_after`` seconds
-  * quota_reached - the daily HF ZeroGPU GPU quota is exhausted; the UI
+  * retry     - a transient infrastructure failure (service waking up,
+                compute busy); the client should retry after
+                ``retry_after`` seconds
+  * quota_reached - the service quota / usage limit is exhausted; the UI
                 should show a quota-reached screen and stop retrying
   * unavailable - the service is temporarily down; retry later
 
@@ -53,6 +54,7 @@ CODE_AUDIO_TOO_LONG = "audio_too_long"
 CODE_NO_SPEECH = "no_speech"
 CODE_EMPTY_TEXT = "empty_text"
 CODE_TEXT_TOO_LONG = "text_too_long"
+CODE_INVALID_VOICE = "invalid_voice"
 CODE_STT_FAILED = "stt_failed"
 CODE_TTS_FAILED = "tts_failed"
 CODE_MODEL_LOAD_FAILED = "model_load_failed"
@@ -61,6 +63,10 @@ CODE_GPU_QUOTA_EXCEEDED = "gpu_quota_exceeded"
 CODE_COLD_START_TIMEOUT = "cold_start_timeout"
 CODE_AUTH_REQUIRED = "auth_required"
 CODE_RATE_LIMITED = "rate_limited"
+CODE_AUDIO_NOT_FOUND = "audio_not_found"
+CODE_INVALID_REQUEST = "invalid_request"
+CODE_NOT_FOUND = "not_found"
+CODE_METHOD_NOT_ALLOWED = "method_not_allowed"
 CODE_INTERNAL = "internal_error"
 
 # ---------------------------------------------------------------------------
@@ -114,7 +120,11 @@ class VoiceError(Exception):
         rid = request_id or self.request_id or uuid.uuid4().hex
         body = self.to_dict()
         body["request_id"] = rid
-        return JSONResponse(status_code=self.http_status, content=body)
+        return JSONResponse(
+            status_code=self.http_status,
+            content=body,
+            headers={"X-Request-Id": rid},
+        )
 
 
 def new_request_id() -> str:
@@ -146,8 +156,8 @@ def quota_error(retry_after: Optional[int] = None,
     return make_error(
         STATE_QUOTA_REACHED,
         CODE_GPU_QUOTA_EXCEEDED,
-        "Daily Hugging Face ZeroGPU GPU quota has been reached. "
-        "Retry after the quota resets (typically daily).",
+        "The speech service usage quota has been reached. "
+        "Retry after the quota resets, or stop retrying.",
         retry_after=retry_after,
         request_id=request_id,
     )
@@ -168,7 +178,7 @@ def classify_exception(exc: BaseException,
                        request_id: Optional[str] = None) -> VoiceError:
     """Convert an arbitrary exception into a structured VoiceError.
 
-    HF ZeroGPU surfaces quota exhaustion and GPU-unavailability as runtime
+    Quota exhaustion and transient compute-unavailability surface as runtime
     errors whose text we inspect. Anything unexpected becomes a generic
     ``error`` so the client still receives a stable, machine-readable shape.
     """
@@ -189,7 +199,7 @@ def classify_exception(exc: BaseException,
         "cuda out of memory",
     )):
         return retry_error(
-            message=str(exc) or "GPU temporarily unavailable",
+            message=str(exc) or "Speech service temporarily unavailable",
             retry_after=8,
             request_id=request_id,
         )
@@ -223,6 +233,7 @@ __all__ = [
     "CODE_NO_SPEECH",
     "CODE_EMPTY_TEXT",
     "CODE_TEXT_TOO_LONG",
+    "CODE_INVALID_VOICE",
     "CODE_STT_FAILED",
     "CODE_TTS_FAILED",
     "CODE_MODEL_LOAD_FAILED",
@@ -231,6 +242,10 @@ __all__ = [
     "CODE_COLD_START_TIMEOUT",
     "CODE_AUTH_REQUIRED",
     "CODE_RATE_LIMITED",
+    "CODE_AUDIO_NOT_FOUND",
+    "CODE_INVALID_REQUEST",
+    "CODE_NOT_FOUND",
+    "CODE_METHOD_NOT_ALLOWED",
     "CODE_INTERNAL",
     "STATE_HTTP_STATUS",
     "VoiceError",
