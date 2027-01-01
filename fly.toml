@@ -1,0 +1,32 @@
+# fly.toml app configuration file generated for project-buddy-v2 on 2027-01-01T19:07:09Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'project-buddy-v2'
+primary_region = 'iad'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  LOG_LEVEL = 'INFO'
+  PORT = '8080'
+  PRELOAD_MODELS = '1'
+  STT_MODEL_ID = 'openai/whisper-base.en'
+  TMP_DIR = '/tmp/project-buddy'
+  TTS_MODEL_ID = 'hexgrad/Kokoro-82M'
+  TTS_VOICE = 'af_bella'
+
+[http_service]
+  auto_start_machines = true
+  auto_stop_machines = true
+  checks = [{ grace_period = '15s', interval = '15s', method = 'GET', path = '/health', timeout = '5s' }]
+  force_https = true
+  internal_port = 8080
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '2gb'
+  size = 'shared-cpu-2x'
