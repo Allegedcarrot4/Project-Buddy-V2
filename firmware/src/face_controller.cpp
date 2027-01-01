@@ -1,0 +1,253 @@
+#include "face_controller.h"
+
+#include <Arduino.h>
+
+#include "FluxGarage_RoboEyes.h"
+#include "log.h"
+
+// RoboEyes is header-only and defines non-inline globals (BGCOLOR/MAINCOLOR),
+// so it is included only in this translation unit.
+struct FaceController::EyesHolder {
+  explicit EyesHolder(EyesCanvas& canvas) : eyes(canvas) {}
+  RoboEyes<EyesCanvas> eyes;
+};
+
+namespace {
+
+void applyMode(RoboEyes<EyesCanvas>& e, FaceMode mode) {
+  // Reset transient animation state that is not part of every look.
+  // RoboEyes keeps one-shot animation flags and toggles as public state; clear
+  // them so an interrupted laugh/confused one-shot restarts cleanly next time.
+  e.setHFlicker(false, 0);
+  e.setVFlicker(false, 0);
+  e.hFlickerAlternate = false;
+  e.vFlickerAlternate = false;
+  e.laugh = false;
+  e.laughToggle = true;
+  e.confused = false;
+  e.confusedToggle = true;
+  e.setCuriosity(false);
+  e.setIdleMode(false);
+  e.setAutoblinker(false);
+  e.setPosition(DEFAULT);
+  e.setMood(DEFAULT);
+
+  switch (mode) {
+    case FaceMode::Boot:
+    case FaceMode::Idle:
+      e.setMood(DEFAULT);
+      e.open();
+      e.setCuriosity(true);
+      e.setAutoblinker(true, 2, 4);  // every 2..5 s
+      e.setIdleMode(true, 2, 3);     // glance every 2..4 s
+      break;
+    case FaceMode::Listening:
+      e.setMood(DEFAULT);
+      e.open();
+      e.setCuriosity(true);
+      e.setAutoblinker(true, 2, 3);
+      break;
+    case FaceMode::Thinking:
+      e.setMood(DEFAULT);
+      e.open();
+      e.setPosition(N);
+      e.setAutoblinker(true, 3, 2);
+      break;
+    case FaceMode::Speaking:
+      e.setMood(HAPPY);
+      e.open();
+      break;
+    case FaceMode::Laugh:
+      e.setMood(HAPPY);
+      e.open();
+      e.anim_laugh();
+      break;
+    case FaceMode::Confused:
+      e.setMood(DEFAULT);
+      e.open();
+      e.anim_confused();
+      break;
+    case FaceMode::Retry:
+      e.setMood(TIRED);
+      e.open();
+      break;
+    case FaceMode::Quota:
+      e.setMood(TIRED);
+      e.close();
+      break;
+    case FaceMode::Sleeping:
+      e.setMood(DEFAULT);
+      e.close();
+      break;
+    case FaceMode::Auth:
+      e.setMood(ANGRY);
+      e.open();
+      e.setAutoblinker(true, 3, 2);
+      break;
+  }
+}
+
+}  // namespace
+
+const char* faceModeName(FaceMode mode) {
+  switch (mode) {
+    case FaceMode::Boot:
+      return "boot";
+    case FaceMode::Idle:
+      return "idle";
+    case FaceMode::Listening:
+      return "listening";
+    case FaceMode::Thinking:
+      return "thinking";
+    case FaceMode::Speaking:
+      return "speaking";
+    case FaceMode::Laugh:
+      return "laugh";
+    case FaceMode::Confused:
+      return "confused";
+    case FaceMode::Retry:
+      return "retry";
+    case FaceMode::Quota:
+      return "quota";
+    case FaceMode::Sleeping:
+      return "sleeping";
+    case FaceMode::Auth:
+      return "auth";
+  }
+  return "unknown";
+}
+
+FaceController::FaceController(DisplayDriver& display, int16_t width,
+                               int16_t height)
+    : display_(display),
+      width_(width),
+      height_(height),
+      canvas_(width, height, display) {}
+
+FaceController::~FaceController() {
+  if (eyes_ != nullptr) {
+    delete eyes_;
+    eyes_ = nullptr;
+  }
+}
+
+bool FaceController::begin() {
+  if (begun_) {
+    return true;
+  }
+  if (!canvas_.begin()) {
+    logLine("face: PSRAM framebuffer allocation failed");
+    return false;
+  }
+
+  QueueHandle_t q = xQueueCreate(1, sizeof(FaceMode));
+  if (q == nullptr) {
+    logLine("face: mode queue allocation failed");
+    return false;
+  }
+  modeQueue_ = q;
+
+  eyes_ = new EyesHolder(canvas_);
+  if (eyes_ == nullptr) {
+    logLine("face: RoboEyes allocation failed");
+    return false;
+  }
+
+  FaceMode boot = FaceMode::Boot;
+  xQueueOverwrite(static_cast<QueueHandle_t>(modeQueue_), &boot);
+  requestedMode_.store(FaceMode::Boot);
+  currentMode_.store(FaceMode::Boot);
+
+  TaskHandle_t handle = nullptr;
+  const BaseType_t ok = xTaskCreatePinnedToCore(
+      taskEntry, "face", cfg::kFaceTaskStack, this, cfg::kFaceTaskPriority,
+      &handle, cfg::kFaceTaskCore);
+  if (ok != pdPASS) {
+    logLine("face: task creation failed");
+    return false;
+  }
+  task_ = handle;
+  begun_ = true;
+  return true;
+}
+
+void FaceController::requestMode(FaceMode mode) {
+  if (!begun_) {
+    return;
+  }
+  requestedMode_.store(mode);
+  if (modeQueue_ != nullptr) {
+    xQueueOverwrite(static_cast<QueueHandle_t>(modeQueue_), &mode);
+  }
+}
+
+void FaceController::taskEntry(void* arg) {
+  static_cast<FaceController*>(arg)->run();
+}
+
+void FaceController::run() {
+  RoboEyes<EyesCanvas>& e = eyes_->eyes;
+
+  // RoboEyes::begin() clears and flushes the canvas (backlight is still off).
+  e.begin(width_, height_, cfg::kFaceFps);
+  e.setWidth(cfg::kEyeWidth, cfg::kEyeWidth);
+  e.setHeight(cfg::kEyeHeight, cfg::kEyeHeight);
+  e.setBorderradius(cfg::kEyeRadius, cfg::kEyeRadius);
+  e.setSpacebetween(cfg::kEyeSpacing);
+
+  // RoboEyes derives its constructor defaults from a 128x64 display, so snap
+  // the current/public geometry to the centred layout for 172x320.
+  const int leftX = cfg::kEyeCenterX;
+  const int topY = cfg::kEyeCenterY;
+  const int rightX = leftX + cfg::kEyeWidth + cfg::kEyeSpacing;
+  e.eyeLxDefault = leftX;
+  e.eyeLxNext = leftX;
+  e.eyeLx = leftX;
+  e.eyeLyDefault = topY;
+  e.eyeLyNext = topY;
+  e.eyeLy = topY;
+  e.eyeRxDefault = rightX;
+  e.eyeRxNext = rightX;
+  e.eyeRx = rightX;
+  e.eyeRyDefault = topY;
+  e.eyeRyNext = topY;
+  e.eyeRy = topY;
+  e.eyeLwidthCurrent = cfg::kEyeWidth;
+  e.eyeRwidthCurrent = cfg::kEyeWidth;
+  e.eyeLwidthNext = cfg::kEyeWidth;
+  e.eyeRwidthNext = cfg::kEyeWidth;
+  e.eyeLheightCurrent = 1;  // starts closed and opens smoothly
+  e.eyeRheightCurrent = 1;
+  e.eyeLheightNext = cfg::kEyeHeight;
+  e.eyeRheightNext = cfg::kEyeHeight;
+  e.eyeLborderRadiusCurrent = cfg::kEyeRadius;
+  e.eyeRborderRadiusCurrent = cfg::kEyeRadius;
+  e.spaceBetweenCurrent = cfg::kEyeSpacing;
+  e.spaceBetweenNext = cfg::kEyeSpacing;
+  e.setDisplayColors(0, 1);
+
+  applyMode(e, FaceMode::Boot);
+  currentMode_.store(FaceMode::Boot);
+
+  // Draw the first real frame synchronously so the controller can enable the
+  // backlight only after the display shows the eyes.
+  e.drawEyes();
+  if (canvas_.lastFlushOk()) {
+    firstFrame_.store(true);
+  }
+
+  QueueHandle_t q = static_cast<QueueHandle_t>(modeQueue_);
+  for (;;) {
+    FaceMode next = FaceMode::Boot;
+    if (xQueueReceive(q, &next, pdMS_TO_TICKS(cfg::kFaceLoopDelayMs)) ==
+        pdTRUE) {
+      currentMode_.store(next);
+      applyMode(e, next);
+    }
+    e.update();
+    if (!firstFrame_.load() && canvas_.lastFlushOk()) {
+      firstFrame_.store(true);
+      logLine("face: first frame displayed");
+    }
+  }
+}

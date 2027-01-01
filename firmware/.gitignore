@@ -1,0 +1,5 @@
+# PlatformIO build output
+.pio/
+
+# Optional local developer secrets (never commit real credentials)
+include/secrets.h
