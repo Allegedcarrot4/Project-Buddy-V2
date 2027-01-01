@@ -6,7 +6,7 @@ signing certificate that Windows trusts.
 
 ## One-Time Setup: Create the Certificate
 
-Open PowerShell as **Administrator** and run:
+Open **PowerShell as Administrator** and run:
 
 ```powershell
 New-SelfSignedCertificate -Type CodeSigningCert `
@@ -17,8 +17,7 @@ New-SelfSignedCertificate -Type CodeSigningCert `
   -NotAfter (Get-Date).AddYears(5)
 ```
 
-This creates a self-signed code signing certificate in your personal
-certificate store. It is valid for 5 years.
+Note the **thumbprint** from the output (e.g. `0F9E4AF1434BFFA51FCE61C55F5ABE3EE6624470`).
 
 ## Every Time You Rebuild: Sign the EXE
 
@@ -29,8 +28,28 @@ After rebuilding `face_sim.exe` with `build.bat`, run:
 ```
 
 This uses Windows SDK's `SignTool.exe` to sign the executable with your
-certificate. After signing, Windows Device Guard will recognize the
-certificate as trusted and allow the program to run.
+certificate.
+
+## If Device Guard Still Blocks It
+
+Device Guard may require the certificate to be in the **Local Machine**
+Trusted Publishers store, not just your personal store. Run **PowerShell as
+Administrator** and run:
+
+```powershell
+# Export the certificate
+Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq "CN=Project Buddy Code Signing" } | Export-Certificate -FilePath "ProjectBuddyCodeSigning.cer"
+
+# Import into Local Machine Trusted Publishers
+Import-Certificate -FilePath "ProjectBuddyCodeSigning.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPublisher"
+```
+
+Or use the GUI:
+1. Press `Win + R`, type `certlm.msc`, press Enter
+2. Navigate to **Personal > Certificates**, find "Project Buddy Code Signing"
+3. Right-click → **All Tasks → Export** → save as `.cer`
+4. Navigate to **Trusted Publishers > Certificates**
+5. Right-click → **All Tasks → Import** → select the `.cer` file
 
 ## Sharing with Other Machines
 
@@ -61,9 +80,10 @@ If you want to run `face_sim.exe` on other Windows machines:
 | `Certificate not found` | Run the `New-SelfSignedCertificate` command above first |
 | `Access denied` | Run PowerShell as Administrator |
 | `sign.bat` still blocked | Make sure the certificate is in **Trusted Publishers**, not just **Personal** |
+| `Device Guard still blocks` | Import the cert into **LocalMachine\TrustedPublisher** (requires admin) |
 
 ## Notes
 
-- The certificate is stored in your **CurrentUser** certificate store, not the machine store. If you sign in as a different Windows user, you'll need to create the cert again under that user.
+- The certificate is stored in your **CurrentUser** certificate store. If you sign in as a different Windows user, you'll need to create the cert again under that user.
 - The self-signed certificate is only trusted on machines where you've imported the `.cer` file into Trusted Publishers. It is not trusted by default on other machines or by Windows SmartScreen.
 - For public distribution, consider purchasing an EV Code Signing Certificate from a Certificate Authority instead.
