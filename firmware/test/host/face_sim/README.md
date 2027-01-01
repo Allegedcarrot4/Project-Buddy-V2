@@ -68,8 +68,8 @@ Valid modes: `idle`, `listening`, `thinking`, `speaking`, `laugh`,
 ## Geometry (matches firmware)
 
 - Display: 320×172 (landscape)
-- Eyes: 32×32 px, border radius 6, spacing 10
-- Centered at (123, 70)
+- Eyes: 36×36 px, border radius 8, spacing 10
+- Centered at (119, 68)
 - Window: 960×516 (3× scale)
 - Frame rate: 30 fps (~33ms per frame)
 

@@ -105,14 +105,14 @@ const char* faceModeName(FaceMode mode) {
 
 constexpr int16_t kDisplayWidth = 320;
 constexpr int16_t kDisplayHeight = 172;
-constexpr byte kEyeWidth = 32;
-constexpr byte kEyeHeight = 32;
-constexpr byte kEyeRadius = 6;
+constexpr byte kEyeWidth = 36;
+constexpr byte kEyeHeight = 36;
+constexpr byte kEyeRadius = 8;
 constexpr int16_t kEyeSpacing = 10;
 constexpr int16_t kEyeCenterX =
-    (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 123
+    (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 119
 constexpr int16_t kEyeCenterY =
-    (kDisplayHeight - kEyeHeight) / 2;  // 70
+    (kDisplayHeight - kEyeHeight) / 2;  // 68
 constexpr int16_t kEyeRightX = kEyeCenterX + kEyeWidth + kEyeSpacing;  // 165
 
 // Frame timing (30 fps).
