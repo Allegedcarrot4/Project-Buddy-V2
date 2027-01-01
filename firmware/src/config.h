@@ -44,10 +44,10 @@ constexpr uint32_t kDisplayFlushTimeoutMs = 1000;
 constexpr uint16_t kBacklightDutyLowBattery = 320;  // ~31 % when battery is low
 
 // RoboEyes geometry tuned for the 320 x 172 landscape panel.
-// Squircle eyes: 32x32 px, corner radius 10, gap 10.
+// Squircle eyes: 32x32 px, corner radius 6, gap 10.
 constexpr uint8_t kEyeWidth = 32;
 constexpr uint8_t kEyeHeight = 32;
-constexpr uint8_t kEyeRadius = 10;
+constexpr uint8_t kEyeRadius = 6;
 constexpr int16_t kEyeSpacing = 10;
 constexpr int16_t kEyeCenterX = (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 123
 constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;                    // 70

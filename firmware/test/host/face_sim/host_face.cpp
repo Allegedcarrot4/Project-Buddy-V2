@@ -107,7 +107,7 @@ constexpr int16_t kDisplayWidth = 320;
 constexpr int16_t kDisplayHeight = 172;
 constexpr byte kEyeWidth = 32;
 constexpr byte kEyeHeight = 32;
-constexpr byte kEyeRadius = 10;
+constexpr byte kEyeRadius = 6;
 constexpr int16_t kEyeSpacing = 10;
 constexpr int16_t kEyeCenterX =
     (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 123
