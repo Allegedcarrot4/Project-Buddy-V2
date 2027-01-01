@@ -44,13 +44,13 @@ constexpr uint32_t kDisplayFlushTimeoutMs = 1000;
 constexpr uint16_t kBacklightDutyLowBattery = 320;  // ~31 % when battery is low
 
 // RoboEyes geometry tuned for the 320 x 172 landscape panel.
-// Squircle eyes: 96x96 px, corner radius 30, gap 30.
-constexpr uint8_t kEyeWidth = 96;
-constexpr uint8_t kEyeHeight = 96;
-constexpr uint8_t kEyeRadius = 30;
-constexpr int16_t kEyeSpacing = 30;
-constexpr int16_t kEyeCenterX = (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 49
-constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;                    // 38
+// Squircle eyes: 32x32 px, corner radius 10, gap 10.
+constexpr uint8_t kEyeWidth = 32;
+constexpr uint8_t kEyeHeight = 32;
+constexpr uint8_t kEyeRadius = 10;
+constexpr int16_t kEyeSpacing = 10;
+constexpr int16_t kEyeCenterX = (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 123
+constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;                    // 70
 
 // RGB565 palette. RoboEyes draws with palette indices 0 (background) and
 // 1 (eyes); EyesCanvas maps them to these colours.
