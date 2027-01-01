@@ -350,18 +350,24 @@ int main(int argc, char* argv[]) {
     return 0;
   }
 
-  // Run all modes sequentially.
-  runMode(eyes, canvas, FaceMode::Idle, 150);
-  runMode(eyes, canvas, FaceMode::Listening, 100);
-  runMode(eyes, canvas, FaceMode::Thinking, 100);
-  runMode(eyes, canvas, FaceMode::Speaking, 100);
-  runMode(eyes, canvas, FaceMode::Laugh, 60);   // ~2s at 30fps
-  runMode(eyes, canvas, FaceMode::Confused, 60); // ~2s at 30fps
-  runMode(eyes, canvas, FaceMode::Retry, 100);
-  runMode(eyes, canvas, FaceMode::Quota, 100);
-  runMode(eyes, canvas, FaceMode::Sleeping, 100);
-  runMode(eyes, canvas, FaceMode::Auth, 100);
-  runMode(eyes, canvas, FaceMode::Idle, 100);   // return to idle
+  // Run all modes sequentially, repeating forever until the window closes.
+  for (;;) {
+    runMode(eyes, canvas, FaceMode::Idle, 150);
+    runMode(eyes, canvas, FaceMode::Listening, 100);
+    runMode(eyes, canvas, FaceMode::Thinking, 100);
+    runMode(eyes, canvas, FaceMode::Speaking, 100);
+    runMode(eyes, canvas, FaceMode::Laugh, 60);   // ~2s at 30fps
+    runMode(eyes, canvas, FaceMode::Confused, 60); // ~2s at 30fps
+    runMode(eyes, canvas, FaceMode::Retry, 100);
+    runMode(eyes, canvas, FaceMode::Quota, 100);
+    runMode(eyes, canvas, FaceMode::Sleeping, 100);
+    runMode(eyes, canvas, FaceMode::Auth, 100);
+    runMode(eyes, canvas, FaceMode::Idle, 100);   // return to idle
+
+    if (canvas.shouldClose()) {
+      break;
+    }
+  }
 
   std::cout << "Face simulation complete." << std::endl;
   return 0;

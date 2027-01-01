@@ -29,7 +29,8 @@ This produces `face_sim.exe` and copies `raylib.dll` next to it.
 
 ## Usage
 
-Run all face modes sequentially (window pops up, cycles through each mode):
+Run all face modes sequentially (window pops up, cycles through each mode,
+loops forever until you close the window):
 
 ```powershell
 .\face_sim.exe
