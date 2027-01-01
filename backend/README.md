@@ -141,7 +141,7 @@ Run these commands from the `backend/` folder, because `fly.toml`,
 
 ```bash
 cd backend
-fly launch --org arjun-patil --region sin --ha=false --no-deploy
+fly launch --org arjun-patil --region iad --ha=false --no-deploy
 fly deploy --ha=false
 ```
 
@@ -150,7 +150,7 @@ need `cd backend && fly deploy --ha=false`.
 
 `fly.toml` configures:
 
-- one `shared-cpu-2x` Machine with `2gb` RAM in `sin` (Singapore),
+- one `shared-cpu-2x` Machine with `2gb` RAM in `iad` (Ashburn, Virginia — closest active Fly region to Downingtown, PA; `ewr` is deprecated),
 - HTTP service on internal port `8080`, health check `GET /health`,
 - auto stop/start when idle (`min_machines_running = 0`),
 - `STT_MODEL_ID=openai/whisper-base.en`, `PRELOAD_MODELS=1`.
