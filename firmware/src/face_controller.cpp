@@ -196,7 +196,7 @@ void FaceController::run() {
   e.setSpacebetween(cfg::kEyeSpacing);
 
   // RoboEyes derives its constructor defaults from a 128x64 display, so snap
-  // the current/public geometry to the centred layout for 172x320.
+  // the current/public geometry to the centred layout for 320x172 landscape.
   const int leftX = cfg::kEyeCenterX;
   const int topY = cfg::kEyeCenterY;
   const int rightX = leftX + cfg::kEyeWidth + cfg::kEyeSpacing;

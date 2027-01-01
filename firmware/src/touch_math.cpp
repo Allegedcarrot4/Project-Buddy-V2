@@ -38,8 +38,10 @@ Point mapPoint(uint16_t rawX, uint16_t rawY, int16_t width, int16_t height,
   int32_t y = 0;
   switch (rotation & 0x03u) {
     case 0:
-      x = w - 1 - static_cast<int32_t>(rawX);
-      y = static_cast<int32_t>(rawY);
+      // Landscape orientation: panel rawX (0..171) -> display y (inverted),
+      // panel rawY (0..319) -> display x.
+      x = static_cast<int32_t>(rawY);
+      y = h - 1 - static_cast<int32_t>(rawX);
       break;
     case 1:
       x = static_cast<int32_t>(rawY);

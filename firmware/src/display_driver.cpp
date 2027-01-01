@@ -17,8 +17,9 @@ struct InitCommand {
 };
 
 // Exact translation of Waveshare's lcd_reg_init() JD9853 sequence for the
-// 1.47" 172x320 panel.  0x2A sets the column window 34..205 and 0x2B the row
-// window 0..319, matching the panel's 34-column RAM offset.
+// 1.47" 172x320 panel (driven in 320x172 landscape orientation).  0x2A sets
+// the column window 0..319 and 0x2B the row window 34..205, matching the
+// panel's 34-column RAM offset rotated 90 degrees.
 const InitCommand kInitSequence[] = {
     {0x11, 0, {}, 120},  // sleep out
     {0xDF, 2, {0x98, 0x53}, 0},
@@ -51,12 +52,12 @@ const InitCommand kInitSequence[] = {
     {0xDE, 1, {0x00}, 0},
     {0x35, 1, {0x00}, 0},
     {0x3A, 1, {0x05}, 0},  // 16-bit RGB565 pixel format
-    {0x2A, 4, {0x00, 0x22, 0x00, 0xCD}, 0},  // columns 34..205
-    {0x2B, 4, {0x00, 0x00, 0x01, 0x3F}, 0},  // rows 0..319
+    {0x2A, 4, {0x00, 0x00, 0x01, 0x3F}, 0},  // columns 0..319 (landscape width)
+    {0x2B, 4, {0x00, 0x22, 0x00, 0xCD}, 0},  // rows 34..205 (landscape height)
     {0xDE, 1, {0x02}, 0},
     {0xE5, 3, {0x00, 0x02, 0x00}, 0},
     {0xDE, 1, {0x00}, 0},
-    {0x36, 1, {0x00}, 0},  // MADCTL: rotation 0
+    {0x36, 1, {0x60}, 0},  // MADCTL: 90° rotation for landscape
     {0x21, 0, {}, 10},     // display inversion on
     {0x29, 0, {}, 20},     // display on
 };
@@ -228,8 +229,8 @@ bool DisplayDriver::flush(const uint8_t* pixelsBe, size_t len) {
   }
 
   // Address window 34..205 x 0..319 (panel RAM column offset 34).
-  static const uint8_t kCaset[] = {0x00, 0x22, 0x00, 0xCD};
-  static const uint8_t kRaset[] = {0x00, 0x00, 0x01, 0x3F};
+  static const uint8_t kCaset[] = {0x00, 0x00, 0x01, 0x3F};  // columns 0..319
+  static const uint8_t kRaset[] = {0x00, 0x22, 0x00, 0xCD};  // rows 34..205
   if (!sendCommandWithData(kCmdCaset, kCaset, sizeof(kCaset)) ||
       !sendCommandWithData(kCmdRaset, kRaset, sizeof(kRaset))) {
     ++flushFailures_;

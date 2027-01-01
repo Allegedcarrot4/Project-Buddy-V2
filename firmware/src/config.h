@@ -23,8 +23,8 @@ constexpr size_t kSerialLineMax = 512;
 // ---------------------------------------------------------------------------
 // Display and RoboEyes face
 // ---------------------------------------------------------------------------
-constexpr int16_t kDisplayWidth = 172;
-constexpr int16_t kDisplayHeight = 320;
+constexpr int16_t kDisplayWidth = 320;
+constexpr int16_t kDisplayHeight = 172;
 constexpr uint32_t kDisplaySpiHz = 40000000;
 constexpr uint32_t kBacklightPwmHz = 5000;
 constexpr uint8_t kBacklightPwmBits = 10;
@@ -48,8 +48,8 @@ constexpr uint8_t kEyeWidth = 66;
 constexpr uint8_t kEyeHeight = 88;
 constexpr uint8_t kEyeRadius = 32;
 constexpr int16_t kEyeSpacing = 16;
-constexpr int16_t kEyeCenterX = (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 12
-constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;                    // 116
+constexpr int16_t kEyeCenterX = (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 86
+constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;                    // 42
 
 // RGB565 palette. RoboEyes draws with palette indices 0 (background) and
 // 1 (eyes); EyesCanvas maps them to these colours.

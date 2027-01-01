@@ -9,7 +9,7 @@ and HTTPS voice-turn interaction with the deployed Fly.io backend.
 
 ### Board
 - Waveshare ESP32-S3-Touch-LCD-1.47 (ESP32-S3R8, 16 MB flash, 8 MB OPI PSRAM)
-- 1.47" IPS LCD, 172×320, 262K color, JD9853 controller
+- 1.47" IPS LCD, 320×172 (landscape), 262K color, JD9853 controller
 - On-board AXS5106L capacitive touch (I2C 0x63)
 - On-board battery voltage divider on GPIO12
 
@@ -160,10 +160,10 @@ RoboEyes animated eyes are mapped to system states:
 | Sleeping | DEFAULT + closed | Service unavailable, wake on tap |
 | Auth | ANGRY | Invalid API key, until reconfigured |
 
-### Display Geometry (172×320)
+### Display Geometry (320×172 landscape)
 - Eye size: 66×88 px, border radius 32
 - Eye spacing: 16 px
-- Centered at (12, 116)
+- Centered at (86, 42)
 - Colors: background black (0x0000), eyes bright cyan (0x471F)
 
 ## Behavior
@@ -270,7 +270,7 @@ same license.  The rest of the firmware is original Project Buddy V2 code.
 |--------|------|-------|
 | Flash | 16 MB | 3 MB APP + 9.9 MB FATFS (`esp_sr_16.csv`) |
 | PSRAM | 8 MB | Framebuffer (110 KB), record WAV (480 KB), playback (2 MiB) |
-| Framebuffer | 172×320×2 = 110,080 B | RGB565 big-endian, in PSRAM |
+| Framebuffer | 320×172×2 = 110,080 B | RGB565 big-endian, in PSRAM |
 
 ## Development Notes
 
