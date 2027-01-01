@@ -164,7 +164,7 @@ RoboEyes animated eyes are mapped to system states:
 - Eye size: 66×88 px, border radius 32
 - Eye spacing: 16 px
 - Centered at (86, 42)
-- Colors: background black (0x0000), eyes bright cyan (0x471F)
+- Colors: background black (0x0000), eyes pure white (0xFFFF)
 
 ## Behavior
 

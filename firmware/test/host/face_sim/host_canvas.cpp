@@ -44,7 +44,7 @@ void HostCanvas::display() {
       if (buf_[static_cast<size_t>(y) * static_cast<size_t>(kWidth) +
               static_cast<size_t>(x)] != 0) {
         DrawRectangle(x * kScale, y * kScale, kScale, kScale,
-                      {0x40, 0xE7, 0xFF, 0xFF});  // bright cyan (R,G,B,A)
+                      {0xFF, 0xFF, 0xFF, 0xFF});  // pure white (R,G,B,A)
       }
     }
   }

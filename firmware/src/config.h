@@ -54,7 +54,7 @@ constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;              
 // RGB565 palette. RoboEyes draws with palette indices 0 (background) and
 // 1 (eyes); EyesCanvas maps them to these colours.
 constexpr uint16_t kColorBackground = 0x0000;  // pure black
-constexpr uint16_t kColorEyes = 0x471F;        // bright cyan (64, 231, 255)
+constexpr uint16_t kColorEyes = 0xFFFF;        // pure white (255, 255, 255)
 
 // ---------------------------------------------------------------------------
 // Touch (AXS5106L)
