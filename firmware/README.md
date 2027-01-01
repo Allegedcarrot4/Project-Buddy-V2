@@ -161,9 +161,9 @@ RoboEyes animated eyes are mapped to system states:
 | Auth | ANGRY | Invalid API key, until reconfigured |
 
 ### Display Geometry (320×172 landscape)
-- Eye size: 66×88 px, border radius 32
-- Eye spacing: 16 px
-- Centered at (86, 42)
+- Eye size: 96×96 px, border radius 30
+- Eye spacing: 30 px
+- Centered at (49, 38)
 - Colors: background black (0x0000), eyes pure white (0xFFFF)
 
 ## Behavior
