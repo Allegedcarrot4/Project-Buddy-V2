@@ -211,12 +211,58 @@ RoboEyes animated eyes are mapped to system states:
 If the backend's TLS chain changes away from ISRG Root X1, update
 `src/root_ca.h` with the new anchor.
 
-## License
+## First Power-On / Hardware Bring-Up
+
+1. **Connect power** — Plug in USB-C (or connect the LiPo battery).  The backlight
+   should stay dark until the first frame is drawn.
+2. **Open the serial monitor** — `pio device monitor` at 115200 baud.  You should
+   see `Project Buddy firmware 1.0.0` followed by `PSRAM found`, `display: init ok`,
+   `face: task started`, and `display: backlight on`.
+3. **Provision Wi-Fi** — Run `wifi <ssid> "<password>"` then `apikey <your-api-key>`.
+   The `selftest` command verifies PSRAM, display, touch, and TLS readiness.
+4. **Tap the screen** — A tap on the LCD should transition the face from Idle to
+   Listening, then Thinking (if Wi-Fi and API key are configured), then Speaking
+   (when the backend replies).
+
+If anything doesn't work, see the Troubleshooting section below.
+
+## Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+|---------|-------------|-----|
+| Display stays dark | Backlight duty is 0 until first frame | Wait for `display: backlight on` in serial log; if never appears, check `display: init` result |
+| No face on screen | PSRAM framebuffer allocation failed | Confirm `psramFound()` returns true in serial log |
+| Touch not responding | AXS5106L not detected at 0x63 | Check `selftest` output for "touch chip: present"; verify I2C wiring (SDA 42, SCL 41) |
+| No audio from speaker | I2S TX not configured or volume muted | Check `audio: engine started` in serial log; try `tone` command |
+| TLS handshake fails | Time not synced (SNTP) | Wait for `net: SNTP synced`; ensure Wi-Fi has internet access |
+| `auth_required` state | API key missing or invalid | Run `apikey <key>` and verify with `status` |
+| `quota_reached` state | GPU quota exceeded | Stop retrying; wait for `retry_after` or reconfigure |
+| Wi-Fi won't connect | Wrong SSID/password | Run `wifi <ssid> "<pass>"` again; check `reconnect` |
+
+## Repository & Deployment
+
+Firmware changes are built and flashed **locally** via PlatformIO.  They do **not**
+trigger Fly.io auto-deploys — only changes to `backend/` affect the live backend
+at `https://project-buddy-v2.fly.dev`.  The two are independent repositories in
+the same git repo but deploy separately.
+
+## License & GPL Compliance
 
 This firmware bundles **RoboEyes v1.1.2** by FluxGarage, licensed under
 **GPL-3.0**.  See `lib/RoboEyes/LICENSE.txt` and `lib/RoboEyes/README.md`.
 
-The rest of the firmware is original Project Buddy V2 code.
+Because RoboEyes is GPL-3.0, distributing this firmware (including compiled
+binaries) requires making the complete corresponding source available under the
+same license.  The rest of the firmware is original Project Buddy V2 code.
+
+## Security
+
+- The live API key (`.project-buddy-api-key.txt`) and Wi-Fi passwords are
+  provisioned at runtime via the serial console and stored in NVS on the device.
+  **Never commit them to git.**
+- API keys and Wi-Fi passwords are redacted (`***`) in all serial log output.
+- `include/secrets.h` is gitignored and must not be created with real credentials.
+
 
 ## Memory Layout
 
