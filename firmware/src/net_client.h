@@ -30,7 +30,7 @@ class NetClient {
   // after Wi-Fi is connected.  Returns false on failure.
   bool begin();
 
-  // POST {base}/v1/voice-turn with a WAV audio upload.  Evaluates the JSON
+  // POST {base}/v1/ai-voice-turn with a WAV audio upload. Evaluates the JSON
   // response and returns a TurnResult.  `base` must already be validated.
   protocol::TurnResult voiceTurn(const uint8_t* wavData, size_t wavBytes,
                                  const char* apiKey,

@@ -411,7 +411,7 @@ protocol::TurnResult NetClient::voiceTurn(const uint8_t* wavData,
   }
 
   // Send request.
-  const char* path = "/v1/voice-turn";
+  const char* path = "/v1/ai-voice-turn";
   char contentType[128];
   buildContentType(contentType, sizeof(contentType));
   if (!sendRequest(*conn_, "POST", base.host, base.port, path, apiKey,

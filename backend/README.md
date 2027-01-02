@@ -33,10 +33,10 @@ change (`fly secrets set STT_MODEL_ID=...` or edit `fly.toml`).
 | `GET` | `/v1/metrics` | Model/device/cache state for ops |
 | `POST` | `/v1/transcribe` | Multipart `file` (mono PCM/WAV) → English text |
 | `POST` | `/v1/synthesize` | JSON `{ text, voice?, speed? }` → `{ audio_url, ... }` |
-| `POST` | `/v1/voice-turn` | Multipart `file` (WAV) → STT + NIM + TTS → `{ transcription, text, audio_url, stt_ms, llm_ms, tts_ms, ... }` |
+| `POST` | `/v1/ai-voice-turn` | Multipart `file` (WAV) → Whisper transcription + NVIDIA NIM assistant response + Kokoro reply audio → `{ transcription, text, audio_url, stt_ms, llm_ms, tts_ms, ... }` |
 | `GET` | `/v1/audio/{name}` | Raw mono PCM/WAV bytes (`audio/wav`) for playback |
 
-`audio_url` returned by `/v1/synthesize` and `/v1/voice-turn` is absolute
+`audio_url` returned by `/v1/synthesize` and `/v1/ai-voice-turn` is absolute
 and stays downloadable for `AUDIO_TTL_SECONDS` (default 1 hour). The ESP32
 GETs it and streams the WAV bytes to the MAX98357A.
 
@@ -47,10 +47,10 @@ body parsing or validation, so unauthenticated requests always get
 invalid fields or oversized uploads. `/` and `/health` remain public for
 health checks. The key is compared in constant time.
 
-### Example: voice turn
+### Example: AI voice turn
 
 ```bash
-curl -X POST "$APP_URL/v1/voice-turn" \
+curl -X POST "$APP_URL/v1/ai-voice-turn" \
   -H "X-API-Key: $API_KEY" \
   -F "file=@utterance_16k_mono.wav"
 ```
@@ -72,9 +72,11 @@ curl -X POST "$APP_URL/v1/voice-turn" \
 }
 ```
 
-The `text` field is the assistant response and matches the audio; `transcription`
-is what Whisper heard. If `NVIDIA_API_KEY` is unset, the backend keeps its
-previous transcript-echo behavior until NIM is configured.
+The `text` field is the NVIDIA NIM assistant response and matches the audio;
+`transcription` is what Whisper heard. If `NVIDIA_API_KEY` is unset, the
+backend keeps its previous transcript-echo behavior until NIM is configured.
+The old `/v1/voice-turn` URL remains available as a compatibility alias but
+is hidden from the generated API documentation.
 
 ### NVIDIA NIM setup
 

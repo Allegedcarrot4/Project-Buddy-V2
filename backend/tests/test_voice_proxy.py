@@ -359,7 +359,7 @@ class AppEndpointTests(unittest.TestCase):
     # --- voice turn -----------------------------------------------------------
     def test_voice_turn_success(self):
         r = self.client.post(
-            "/v1/voice-turn",
+            "/v1/ai-voice-turn",
             files={"file": ("in.wav", make_wav(seconds=0.6), "audio/wav")},
         )
         self.assertEqual(r.status_code, 200, r.text)
@@ -377,7 +377,7 @@ class AppEndpointTests(unittest.TestCase):
     def test_voice_turn_tts_failure_keeps_text(self):
         self.tts_mock.side_effect = RuntimeError("kokoro down")
         r = self.client.post(
-            "/v1/voice-turn",
+            "/v1/ai-voice-turn",
             files={"file": ("in.wav", make_wav(seconds=0.6), "audio/wav")},
         )
         self.assertEqual(r.status_code, 200)

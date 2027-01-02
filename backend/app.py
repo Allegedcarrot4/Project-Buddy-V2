@@ -9,7 +9,7 @@ Endpoints:
   GET  /v1/metrics              model/device state for ops
   POST /v1/transcribe           mono PCM/WAV in -> English text
   POST /v1/synthesize           English text in -> mono PCM/WAV (Kokoro-82M)
-  POST /v1/voice-turn           full turn: WAV in -> {text, audio_url, state}
+  POST /v1/ai-voice-turn        full turn: WAV in -> transcript + AI reply + audio
   GET  /v1/audio/{name}         raw mono PCM/WAV bytes (audio/wav)
 
 Models are loaded lazily once and reused for the lifetime of the process
@@ -447,6 +447,24 @@ class SynthesizeRequest(BaseModel):
     speed: Optional[float] = None
 
 
+class AIVoiceTurnResponse(BaseModel):
+    """Documented response for transcription, AI text, and generated audio."""
+
+    state: str
+    code: str
+    transcription: str
+    text: str
+    audio_url: Optional[str]
+    sample_rate: Optional[int]
+    duration_s: Optional[float] = None
+    stt_ms: Optional[float] = None
+    llm_ms: Optional[float] = None
+    tts_ms: Optional[float] = None
+    request_id: str
+    timestamp: str
+    message: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -461,10 +479,13 @@ def root():
             "code": "ok",
             "health": "/health",
             "docs": "/docs",
+            "ai_provider": "NVIDIA NIM",
+            "ai_model": SETTINGS.NIM_MODEL_ID,
+            "ai_enabled": SETTINGS.NVIDIA_API_KEY is not None,
             "endpoints": [
                 f"POST {API_PREFIX}/transcribe",
                 f"POST {API_PREFIX}/synthesize",
-                f"POST {API_PREFIX}/voice-turn",
+                f"POST {API_PREFIX}/ai-voice-turn",
                 f"GET {API_PREFIX}/audio/{{name}}",
                 f"GET {API_PREFIX}/metrics",
                 "GET /health",
@@ -672,13 +693,22 @@ def synthesize(request: Request, payload: SynthesizeRequest):
         return _error_response(exc, request_id)
 
 
-@app.post(f"{API_PREFIX}/voice-turn")
-def voice_turn(request: Request, file: UploadFile = File(...)):
-    """Full voice turn: transcribe WAV input, then synthesize a spoken reply.
+@app.post(
+    f"{API_PREFIX}/ai-voice-turn",
+    response_model=AIVoiceTurnResponse,
+    response_description=(
+        "Whisper transcript, NVIDIA NIM assistant response, and Kokoro audio URL."
+    ),
+)
+@app.post(f"{API_PREFIX}/voice-turn", include_in_schema=False)
+def ai_voice_turn(request: Request, file: UploadFile = File(...)):
+    """Transcribe a user's WAV, generate an AI response, and synthesize it.
 
-    Returns JSON with the transcribed text and an ``audio_url`` to fetch the
-    raw mono PCM/WAV reply. The ESP32 GETs ``audio_url`` for playback on the
-    MAX98357A (no on-device codec decode).
+    With NVIDIA NIM configured, ``transcription`` contains the recognized
+    user speech and ``text`` contains the assistant's AI response. The
+    ``audio_url`` serves that response as mono WAV for ESP32 playback.
+    Without a NIM key, ``text`` echoes ``transcription``. The old
+    ``/v1/voice-turn`` path remains as a hidden compatibility alias.
     """
     request_id = new_request_id()
     size_error = _check_upload_size(request, request_id)

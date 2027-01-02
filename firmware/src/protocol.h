@@ -36,7 +36,7 @@ struct TurnResult {
 
 const char* outcomeName(TurnOutcome outcome);
 
-// Evaluates POST /v1/voice-turn responses.  `baseOrigin` is the parsed
+// Evaluates POST /v1/ai-voice-turn responses. `baseOrigin` is the parsed
 // configured base URL; any audio_url must match its origin.
 TurnResult evaluateTurnResponse(int httpStatus, const char* body, size_t bodyLen,
                                 const validation::ParsedUrl& baseOrigin,

@@ -171,7 +171,7 @@ RoboEyes animated eyes are mapped to system states:
 
 1. **Idle**: Face shows idle animation.  Tap the screen to start listening.
 2. **Listening**: Records audio (max 15 s, min 600 ms).  Tap again to cancel.
-3. **Thinking**: Uploads recording to `POST /v1/voice-turn`.  Waits for backend.
+3. **Thinking**: Uploads recording to `POST /v1/ai-voice-turn`. Waits for the backend to transcribe speech, generate a reply through NVIDIA NIM, and synthesize the reply audio.
 4. **Speaking**: Downloads reply audio from `audio_url`, plays it on the speaker.
 5. **Laugh**: After playback, shows laugh animation for ~1 s, returns to idle.
 6. **Errors**: Confused animation (~1.1 s), then idle.
