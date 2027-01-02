@@ -1,11 +1,13 @@
 # Project Buddy V2 — Voice Proxy Backend
 
-English-only voice proxy for an ESP32-S3 companion robot
+English-only voice service for an ESP32-S3 companion robot
 (Waveshare ESP32-S3-Touch-LCD-1.47, INMP441 mic, MAX98357A amp).
 
-Pure FastAPI service, deployed on **Fly.io** (CPU). Accepts mono PCM/WAV
-speech, returns English text (Whisper) and uncompressed mono PCM/WAV speech
-(Kokoro-82M, 24 kHz) so the robot needs no on-device codec decoding.
+FastAPI service, deployed on **Fly.io** (CPU). Accepts mono PCM/WAV speech,
+transcribes it with Whisper, generates a concise conversational response with
+NVIDIA NIM, and returns uncompressed mono PCM/WAV speech from Kokoro-82M
+(24 kHz), so the robot needs no on-device codec decoding. NIM receives the
+transcribed text; the audio remains on this service.
 
 > **Monorepo note:** this is the `backend/` folder of Project Buddy V2
 > (the board-side code will live in `../firmware/`). This folder is
@@ -31,7 +33,7 @@ change (`fly secrets set STT_MODEL_ID=...` or edit `fly.toml`).
 | `GET` | `/v1/metrics` | Model/device/cache state for ops |
 | `POST` | `/v1/transcribe` | Multipart `file` (mono PCM/WAV) → English text |
 | `POST` | `/v1/synthesize` | JSON `{ text, voice?, speed? }` → `{ audio_url, ... }` |
-| `POST` | `/v1/voice-turn` | Multipart `file` (WAV) → STT + TTS → `{ text, audio_url, stt_ms, tts_ms, ... }` |
+| `POST` | `/v1/voice-turn` | Multipart `file` (WAV) → STT + NIM + TTS → `{ transcription, text, audio_url, stt_ms, llm_ms, tts_ms, ... }` |
 | `GET` | `/v1/audio/{name}` | Raw mono PCM/WAV bytes (`audio/wav`) for playback |
 
 `audio_url` returned by `/v1/synthesize` and `/v1/voice-turn` is absolute
@@ -57,16 +59,54 @@ curl -X POST "$APP_URL/v1/voice-turn" \
 {
   "state": "success",
   "code": "ok",
-  "text": "What is the weather today?",
+  "transcription": "What is the weather today?",
+  "text": "I can help you check the weather. What city should I use?",
   "audio_url": "https://<app>.fly.dev/v1/audio/<id>_tts.wav",
   "sample_rate": 24000,
   "duration_s": 2.5,
   "stt_ms": 9472.2,
+  "llm_ms": 621.4,
   "tts_ms": 4414.1,
   "request_id": "...",
   "timestamp": "..."
 }
 ```
+
+The `text` field is the assistant response and matches the audio; `transcription`
+is what Whisper heard. If `NVIDIA_API_KEY` is unset, the backend keeps its
+previous transcript-echo behavior until NIM is configured.
+
+### NVIDIA NIM setup
+
+The backend calls NVIDIA's OpenAI-compatible hosted chat endpoint. The default
+model is `nvidia/nemotron-3.5-lightning-30b-a3b`; replies are asked to be short
+and are capped to fit the robot's Kokoro speech path. The API key stays on the
+backend and is never sent to the ESP32.
+
+Set the key as a runtime environment variable for local development, or as a
+Fly secret for the deployed service. Do not commit the key or put it in
+`fly.toml`:
+
+```bash
+fly secrets set NVIDIA_API_KEY=<your-nvidia-api-key> -a project-buddy-v2
+```
+
+`NIM_MODEL_ID`, `NIM_TIMEOUT_SECONDS`, and `NIM_MAX_TOKENS` can be set as
+environment variables. The health and metrics responses expose the selected
+model and whether a key is configured, but never return the key.
+
+#### Model options researched
+
+| Model | Fit for Project Buddy |
+|-------|------------------------|
+| [`nvidia/nemotron-3.5-lightning-30b-a3b`](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/modelcard) | Current default. General chat and instruction following, with 3B active parameters; a good starting point for short spoken answers and responsive turns. |
+| [`nvidia/nemotron-3-nano-30b-a3b`](https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-nano-30b-a3b) | A conversational alternative with instruction following and multi-turn chat training; try it if its hosted endpoint is available to your NVIDIA account. |
+| [`nvidia/llama-3.3-nemotron-super-49b-v1.5`](https://build.nvidia.com/nvidia/llama-3_3-nemotron-super-49b-v1_5) | Higher-capacity option for answer quality, but NVIDIA currently marks its free hosted endpoint deprecated, so it is not a good default for this Fly deployment. |
+| [NemotronLabs VoiceChat 11B](https://catalog.ngc.nvidia.com/orgs/nim/nvidia/models/nemotron-labs-voicechat/-) | A future full-duplex speech-to-speech route that could replace the separate Whisper, LLM, and Kokoro stages. It is distributed as a self-hosted NIM and marked research-only; it needs an NVIDIA GPU, so it does not fit the current CPU-only Fly service. |
+
+NVIDIA's hosted chat API uses the OpenAI-compatible
+`https://integrate.api.nvidia.com/v1/chat/completions` endpoint. Hosted model
+availability and trial limits can change, so `NIM_MODEL_ID` is configurable.
 
 Measured on the Fly `shared-cpu-2x` / 2 GB Machine: a 2.5 s utterance
 transcribes in ~9–14 s and synthesizes in ~4–5 s (warm voice turns ~15–19 s
@@ -124,6 +164,10 @@ Each error includes `state`, `code`, `message`, optional `retry_after`
 | `TTS_VOICE` | `af_bella` | Default Kokoro speaker |
 | `TTS_SPEED` | `1.0` | Default Kokoro speed |
 | `TTS_LANG_CODE` | `a` | Kokoro language (`a` = American English) |
+| `NVIDIA_API_KEY` | _(unset)_ | NVIDIA hosted NIM API key; `NIM_API_KEY` is also accepted |
+| `NIM_MODEL_ID` | `nvidia/nemotron-3.5-lightning-30b-a3b` | NVIDIA NIM chat model |
+| `NIM_TIMEOUT_SECONDS` | `45` | Per-request timeout for NIM chat completion |
+| `NIM_MAX_TOKENS` | `128` | Maximum NIM response tokens before the spoken-text cap |
 | `MAX_INPUT_SECONDS` | `30` | Max input audio length |
 | `MAX_UPLOAD_BYTES` | `2000000` | Max upload body size |
 | `SILENCE_TOP_DB` | `40` | Silence trim threshold |
@@ -219,6 +263,7 @@ are needed.
 | `config.py` | Environment-driven settings |
 | `stt.py` | Lazy Whisper STT wrapper (CPU/CUDA, English) |
 | `tts.py` | Lazy Kokoro-82M TTS wrapper (CPU/CUDA) |
+| `nim_client.py` | NVIDIA NIM chat-completions client |
 | `audio_utils.py` | WAV read/write (16-bit PCM mono) + silence trimming |
 | `errors.py` | Structured states, codes, error classification |
 | `Dockerfile` | CPU-only Fly.io image with baked models |

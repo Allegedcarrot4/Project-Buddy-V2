@@ -78,6 +78,17 @@ class Settings:
     TTS_SPEED: float = _env_float("TTS_SPEED", 1.0)
     TTS_LANG_CODE: str = _env("TTS_LANG_CODE", "a")  # 'a' = American English
 
+    # --- NVIDIA NIM conversational model ----------------------------------
+    # The key is only used by the backend; never send it to the ESP32.
+    NVIDIA_API_KEY: str | None = (
+        _env("NVIDIA_API_KEY", _env("NIM_API_KEY", "")) or None
+    )
+    NIM_MODEL_ID: str = _env(
+        "NIM_MODEL_ID", "nvidia/nemotron-3.5-lightning-30b-a3b"
+    )
+    NIM_TIMEOUT_SECONDS: float = _env_float("NIM_TIMEOUT_SECONDS", 45.0)
+    NIM_MAX_TOKENS: int = _env_int("NIM_MAX_TOKENS", 128)
+
     # Maximum upload body bytes (multipart WAV). 30 s of 16-bit mono at
     # 16 kHz is ~960 kB; allow headroom for WAV headers/multipart overhead.
     MAX_UPLOAD_BYTES: int = _env_int("MAX_UPLOAD_BYTES", 2_000_000)

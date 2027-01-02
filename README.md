@@ -8,7 +8,7 @@ and a Fly.io-hosted voice proxy.
 
 | Folder | What lives here | Status |
 |--------|-----------------|--------|
-| [`backend/`](backend/) | Pure FastAPI voice proxy: English-only Whisper STT + Kokoro-82M TTS (24 kHz mono WAV), deployed on Fly.io at https://project-buddy-v2.fly.dev | Running |
+| [`backend/`](backend/) | FastAPI voice service: Whisper STT + NVIDIA NIM conversational model + Kokoro-82M TTS (24 kHz mono WAV), deployed on Fly.io at https://project-buddy-v2.fly.dev | Running |
 | [`firmware/`](firmware/) | ESP32-S3 board firmware: RoboEyes face UI on LCD, INMP441 mic capture, MAX98357A speaker playback, Wi-Fi/HTTPS voice client | Implemented — see [`firmware/README.md`](firmware/README.md) |
 
 Each folder has its own README with details. `backend/` is self-contained:

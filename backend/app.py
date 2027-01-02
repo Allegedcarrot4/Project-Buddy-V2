@@ -57,6 +57,7 @@ from errors import (
     make_error,
     new_request_id,
 )
+from nim_client import generate_reply as _nim_generate_reply
 from stt import WhisperSTT
 from tts import KokoroTTS
 
@@ -488,6 +489,8 @@ def health():
             "tts_loaded": _tts is not None and _tts.loaded,
             "stt_model": SETTINGS.STT_MODEL_ID,
             "tts_model": SETTINGS.TTS_MODEL_ID,
+            "nim_enabled": SETTINGS.NVIDIA_API_KEY is not None,
+            "nim_model": SETTINGS.NIM_MODEL_ID,
             "uptime_seconds": int(
                 (datetime.now(timezone.utc) - _started_at).total_seconds()
             ),
@@ -507,6 +510,8 @@ def metrics(request: Request):
             "version": SERVICE_VERSION,
             "stt_model": SETTINGS.STT_MODEL_ID,
             "tts_model": SETTINGS.TTS_MODEL_ID,
+            "nim_enabled": SETTINGS.NVIDIA_API_KEY is not None,
+            "nim_model": SETTINGS.NIM_MODEL_ID,
             "device": _active_device(),
             "gpu_available": bool(torch.cuda.is_available()),
             "preload_models": SETTINGS.PRELOAD_MODELS,
@@ -681,6 +686,7 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
         return size_error
 
     stt_ms = 0.0
+    llm_ms = 0.0
     tts_ms = 0.0
     text = ""
 
@@ -732,11 +738,28 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
                 request_id=request_id,
             ).http_response(request_id)
 
+        # Without a configured NIM key, preserve the original transcript-echo
+        # behavior. Once NVIDIA_API_KEY is set, NIM supplies the spoken reply.
+        reply_text = text
+        if SETTINGS.NVIDIA_API_KEY:
+            t1 = time.perf_counter()
+            reply_text = _nim_generate_reply(
+                text,
+                api_key=SETTINGS.NVIDIA_API_KEY,
+                model=SETTINGS.NIM_MODEL_ID,
+                timeout_seconds=SETTINGS.NIM_TIMEOUT_SECONDS,
+                max_tokens=SETTINGS.NIM_MAX_TOKENS,
+            )
+            llm_ms = (time.perf_counter() - t1) * 1000.0
+            if len(reply_text) > MAX_TEXT_CHARS:
+                clipped = reply_text[:MAX_TEXT_CHARS - 3].rsplit(" ", 1)[0]
+                reply_text = (clipped or reply_text[:MAX_TEXT_CHARS - 3]) + "..."
+
         # --- TTS ---
         t1 = time.perf_counter()
         try:
             audio, sample_rate = _synthesize(
-                text,
+                reply_text,
                 voice=SETTINGS.TTS_VOICE,
                 speed=SETTINGS.TTS_SPEED,
             )
@@ -755,10 +778,12 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
                     "message": (
                         "Speech synthesis failed; text is still available."
                     ),
-                    "text": text,
+                    "text": reply_text,
+                    "transcription": text,
                     "audio_url": None,
                     "sample_rate": None,
                     "stt_ms": round(stt_ms, 1),
+                    "llm_ms": round(llm_ms, 1),
                     "tts_ms": round(tts_ms, 1),
                     "request_id": request_id,
                     "timestamp": _now_iso(),
@@ -775,11 +800,13 @@ def voice_turn(request: Request, file: UploadFile = File(...)):
             {
                 "state": STATE_SUCCESS,
                 "code": "ok",
-                "text": text,
+                "text": reply_text,
+                "transcription": text,
                 "audio_url": _audio_url(request, tts_path.name),
                 "sample_rate": sample_rate,
                 "duration_s": round(duration(audio, sample_rate), 3),
                 "stt_ms": round(stt_ms, 1),
+                "llm_ms": round(llm_ms, 1),
                 "tts_ms": round(tts_ms, 1),
                 "request_id": request_id,
                 "timestamp": _now_iso(),

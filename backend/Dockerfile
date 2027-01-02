@@ -44,7 +44,7 @@ snapshot_download('${PRELOAD_STT_MODEL}', allow_patterns=['*.json', '*.txt', 'mo
 snapshot_download('hexgrad/Kokoro-82M', allow_patterns=['config.json', 'kokoro-v1_0.pth', 'voices/*.pt'])"; \
     fi
 
-COPY app.py config.py errors.py audio_utils.py stt.py tts.py ./
+COPY app.py config.py errors.py audio_utils.py nim_client.py stt.py tts.py ./
 
 EXPOSE 8080
 
