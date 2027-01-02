@@ -40,6 +40,9 @@ change (`fly secrets set STT_MODEL_ID=...` or edit `fly.toml`).
 and stays downloadable for `AUDIO_TTL_SECONDS` (default 1 hour). The ESP32
 GETs it and streams the WAV bytes to the MAX98357A.
 
+Interactive API docs are served by Scalar at `/docs`, using FastAPI's
+generated OpenAPI schema at `/openapi.json`. Swagger UI and ReDoc are disabled.
+
 If `API_KEY` is configured, all `/v1/*` requests must send
 `X-API-Key: <key>`. The key is checked in middleware before routing,
 body parsing or validation, so unauthenticated requests always get

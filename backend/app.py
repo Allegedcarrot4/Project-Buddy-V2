@@ -34,6 +34,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
+from scalar_fastapi import AgentScalarConfig, add_scalar_reference
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from audio_utils import duration, read_wav, trim_silence, write_wav
@@ -336,6 +337,14 @@ app = FastAPI(
     title="Project Buddy V2 — Voice Proxy",
     version=SERVICE_VERSION,
     lifespan=_lifespan,
+    docs_url=None,
+    redoc_url=None,
+)
+add_scalar_reference(
+    app,
+    route="/docs",
+    agent=AgentScalarConfig(disabled=True),
+    telemetry=False,
 )
 
 
