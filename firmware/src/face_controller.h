@@ -14,10 +14,10 @@ class FaceController;
 enum class FaceMode : uint8_t {
   Boot = 0,     // DEFAULT + autoblinker + idle gaze + curiosity
   Idle,         // same look as Boot
-  Listening,    // open/attentive/curious, no idle
-  Thinking,     // neutral, looking up (N), no idle
+  Listening,    // open/attentive/curious with occasional glances
+  Thinking,     // neutral, looking up then searching glances
   Speaking,     // HAPPY
-  Laugh,        // HAPPY + anim_laugh() (one-shot; controller holds ~1 s)
+  Laugh,        // HAPPY + center-first vertical bounce (~1 s)
   Confused,     // DEFAULT + anim_confused() (one-shot; controller holds ~1.1 s)
   Retry,        // TIRED (retry wait / re-upload)
   Quota,        // TIRED with eyes closed

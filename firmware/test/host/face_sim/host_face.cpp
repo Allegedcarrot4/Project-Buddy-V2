@@ -32,6 +32,7 @@ typedef uint8_t byte;
 #include <raylib.h>
 #include <FluxGarage_RoboEyes.h>
 
+#include "config.h"
 #include "host_canvas.h"
 #include "minimal_gfx.h"
 
@@ -50,13 +51,7 @@ unsigned long millis() {
   return static_cast<unsigned long>(ms - g_millis_base);
 }
 
-long random(long max) {
-  return static_cast<long>(std::rand()) % max;
-}
-
 void initRandom() {
-  std::srand(static_cast<unsigned int>(
-      std::chrono::steady_clock::now().time_since_epoch().count()));
   using namespace std::chrono;
   auto now = steady_clock::now();
   g_millis_base =
@@ -103,20 +98,15 @@ const char* faceModeName(FaceMode mode) {
 // Geometry (matches firmware/src/config.h and face_controller.cpp).
 // ---------------------------------------------------------------------------
 
-constexpr int16_t kDisplayWidth = 320;
-constexpr int16_t kDisplayHeight = 172;
-constexpr byte kEyeWidth = 36;
-constexpr byte kEyeHeight = 36;
-constexpr byte kEyeRadius = 8;
-constexpr int16_t kEyeSpacing = 10;
-constexpr int16_t kEyeCenterX =
-    (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 119
-constexpr int16_t kEyeCenterY =
-    (kDisplayHeight - kEyeHeight) / 2;  // 68
+constexpr int16_t kDisplayWidth = cfg::kDisplayWidth;
+constexpr int16_t kDisplayHeight = cfg::kDisplayHeight;
+constexpr byte kEyeWidth = cfg::kEyeWidth;
+constexpr byte kEyeHeight = cfg::kEyeHeight;
+constexpr byte kEyeRadius = cfg::kEyeRadius;
+constexpr int16_t kEyeSpacing = cfg::kEyeSpacing;
+constexpr int16_t kEyeCenterX = cfg::kEyeCenterX;
+constexpr int16_t kEyeCenterY = cfg::kEyeCenterY;
 constexpr int16_t kEyeRightX = kEyeCenterX + kEyeWidth + kEyeSpacing;  // 165
-
-// Frame timing (30 fps).
-constexpr uint32_t kFrameMs = 33;
 
 // ---------------------------------------------------------------------------
 // Apply a face mode to a RoboEyes instance.
@@ -147,9 +137,12 @@ void applyMode(RoboEyes<HostCanvas>& e, FaceMode mode) {
       e.setMood(DEFAULT);
       e.open();
       e.setCuriosity(true);
-      e.setAutoblinker(true, 2, 4);  // blink every 2-5s
       if (mode == FaceMode::Idle) {
+        e.setAutoblinker(true, 2, 4);  // blink every 2-5s
         e.setIdleMode(true, 2, 3);   // gaze every 2-4s
+      } else {
+        e.setAutoblinker(true, 2, 3);
+        e.setIdleMode(true, 4, 3);   // occasional attentive glances
       }
       break;
     }
@@ -158,15 +151,17 @@ void applyMode(RoboEyes<HostCanvas>& e, FaceMode mode) {
       e.open();
       e.setPosition(N);  // looking up
       e.setAutoblinker(true, 3, 2);
+      e.setIdleMode(true, 2, 2);  // quicker searching glances
       break;
     case FaceMode::Speaking:
       e.setMood(HAPPY);
       e.open();
+      e.setIdleMode(true, 3, 3);  // relaxed, conversational glances
       break;
     case FaceMode::Laugh:
       e.setMood(HAPPY);
       e.open();
-      e.anim_laugh();
+      // The laugh bounce starts after the eyes finish gliding to center.
       break;
     case FaceMode::Confused:
       e.setMood(DEFAULT);
@@ -176,20 +171,64 @@ void applyMode(RoboEyes<HostCanvas>& e, FaceMode mode) {
     case FaceMode::Retry:
       e.setMood(TIRED);
       e.open();
+      e.setIdleMode(true, 5, 3);  // slow, patient glances
       break;
     case FaceMode::Quota:
       e.setMood(TIRED);
       e.close();
+      e.setIdleMode(true, 6, 3);  // restrained movement while waiting
       break;
     case FaceMode::Sleeping:
       e.setMood(DEFAULT);
       e.close();
+      e.setIdleMode(true, 8, 4);  // very slow sleepy drift
       break;
     case FaceMode::Auth:
       e.setMood(ANGRY);
       e.open();
       e.setAutoblinker(true, 3, 2);
+      e.setIdleMode(true, 3, 2);  // brief, suspicious side glances
       break;
+  }
+
+  // Hold the emotion's initial pose before the first autonomous glance.
+  if (e.idle) {
+    e.idleAnimationTimer = millis() +
+        static_cast<unsigned long>(e.idleInterval) * 1000UL;
+  }
+}
+
+void updateLaughMotion(RoboEyes<HostCanvas>& e, FaceMode mode,
+                       bool& bounceStarted, uint32_t& bounceStartedMs,
+                       uint32_t now) {
+  if (mode != FaceMode::Laugh) {
+    bounceStarted = false;
+    return;
+  }
+
+  const int centerX = e.getScreenConstraint_X() / 2;
+  const int centerY = e.getScreenConstraint_Y() / 2;
+  e.eyeLxNext = centerX;
+  if (!bounceStarted) {
+    int dx = e.eyeLx - centerX;
+    int dy = e.eyeLy - centerY;
+    if (dx < 0) dx = -dx;
+    if (dy < 0) dy = -dy;
+    if (dx > 2 || dy > 2) {
+      e.eyeLyNext = centerY;
+      return;
+    }
+    bounceStarted = true;
+    bounceStartedMs = now;
+  }
+
+  const uint32_t elapsed = now - bounceStartedMs;
+  if (elapsed < cfg::kLaughBounceMs) {
+    const bool up = ((elapsed / cfg::kLaughBounceStepMs) & 1u) == 0;
+    e.eyeLyNext = centerY + (up ? -cfg::kLaughBounceAmplitude
+                                : cfg::kLaughBounceAmplitude);
+  } else {
+    e.eyeLyNext = centerY;
   }
 }
 
@@ -236,7 +275,8 @@ void snapGeometry(RoboEyes<HostCanvas>& e) {
 void runMode(RoboEyes<HostCanvas>& e, HostCanvas& canvas, FaceMode mode,
              uint32_t frames) {
   applyMode(e, mode);
-  snapGeometry(e);
+  bool laughBounceStarted = false;
+  uint32_t laughBounceStartedMs = 0;
 
   // Update window title to show current mode.
   std::string title = "Project Buddy - Face Simulator (" +
@@ -246,14 +286,21 @@ void runMode(RoboEyes<HostCanvas>& e, HostCanvas& canvas, FaceMode mode,
   std::cout << "=== Mode: " << faceModeName(mode)
             << " (" << frames << " frames) ===" << std::endl;
 
-  for (uint32_t i = 0; i < frames; ++i) {
+  uint32_t renderedFrames = 0;
+  while (renderedFrames < frames) {
     if (canvas.shouldClose()) {
       std::cout << "Window closed by user." << std::endl;
       std::exit(0);
     }
+    const unsigned long priorFrameTime = e.fpsTimer;
+    updateLaughMotion(e, mode, laughBounceStarted, laughBounceStartedMs,
+                      static_cast<uint32_t>(millis()));
     e.update();
-    canvas.display();
-    std::this_thread::sleep_for(std::chrono::milliseconds(kFrameMs));
+    if (e.fpsTimer != priorFrameTime) {
+      ++renderedFrames;
+    }
+    std::this_thread::sleep_for(
+        std::chrono::milliseconds(cfg::kFaceLoopDelayMs));
   }
 
   std::cout << std::endl;
@@ -323,15 +370,15 @@ int main(int argc, char* argv[]) {
   RoboEyes<HostCanvas> eyes(canvas);
 
   // Initialize RoboEyes with firmware geometry.
-  eyes.begin(kDisplayWidth, kDisplayHeight, 30);  // 30 fps
+  eyes.begin(kDisplayWidth, kDisplayHeight, cfg::kFaceFps);
   eyes.setWidth(kEyeWidth, kEyeWidth);
   eyes.setHeight(kEyeHeight, kEyeHeight);
   eyes.setBorderradius(kEyeRadius, kEyeRadius);
   eyes.setSpacebetween(kEyeSpacing);
+  snapGeometry(eyes);
 
   // Draw an initial frame so the canvas is not blank.
   eyes.drawEyes();
-  canvas.display();
 
   if (argc >= 3) {
     // Single mode: ./face_sim <mode> <frames>

@@ -59,7 +59,7 @@ Valid modes: `idle`, `listening`, `thinking`, `speaking`, `laugh`,
 | listening | DEFAULT | Attentive, curious, autoblinking, no idle |
 | thinking | DEFAULT | Looking up (N), no idle |
 | speaking | HAPPY | Eyes open, smiling |
-| laugh | HAPPY + anim_laugh() | One-shot shake, ~2s |
+| laugh | HAPPY + center-first vertical bounce | One-shot bounce, ~2s |
 | confused | DEFAULT + anim_confused() | One-shot shake, ~2s |
 | retry | TIRED | Waiting to retry |
 | quota | TIRED + closed | GPU quota exceeded |

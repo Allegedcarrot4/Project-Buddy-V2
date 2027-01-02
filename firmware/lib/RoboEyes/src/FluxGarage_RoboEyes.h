@@ -60,6 +60,18 @@ class RoboEyes
 {
 private:
 
+// Fixed-seed PRNG keeps the firmware and host simulator's gaze and blink
+// choices identical when they receive the same mode and frame sequence.
+uint32_t randomState = 0x6D2B79F5u;
+
+long nextRandom(long upperBound) {
+  if (upperBound <= 0) return 0;
+  randomState ^= randomState << 13;
+  randomState ^= randomState >> 17;
+  randomState ^= randomState << 5;
+  return static_cast<long>(randomState % static_cast<uint32_t>(upperBound));
+}
+
 // Yes, everything is currently still accessible. Be responsible and don't mess things up :)
 
 public:
@@ -567,7 +579,7 @@ void drawEyes(){
 	if(autoblinker){
 		if(millis() >= blinktimer){
 		blink();
-		blinktimer = millis()+(blinkInterval*1000)+(random(blinkIntervalVariation)*1000); // calculate next time for blinking
+		blinktimer = millis()+(blinkInterval*1000)+(nextRandom(blinkIntervalVariation)*1000); // calculate next time for blinking
 		}
 	}
 
@@ -600,34 +612,10 @@ void drawEyes(){
   // Idle - eyes moving to random positions on screen
   if(idle){
     if(millis() >= idleAnimationTimer){
-      eyeLxNext = random(getScreenConstraint_X());
-      eyeLyNext = random(getScreenConstraint_Y());
-      idleAnimationTimer = millis()+(idleInterval*1000)+(random(idleIntervalVariation)*1000); // calculate next time for eyes repositioning
+      eyeLxNext = nextRandom(getScreenConstraint_X());
+      eyeLyNext = nextRandom(getScreenConstraint_Y());
+      idleAnimationTimer = millis()+(idleInterval*1000)+(nextRandom(idleIntervalVariation)*1000); // calculate next time for eyes repositioning
     }
-  }
-
-  // Adding offsets for horizontal flickering/shivering
-  if(hFlicker){
-    if(hFlickerAlternate) {
-      eyeLx += hFlickerAmplitude;
-      eyeRx += hFlickerAmplitude;
-    } else {
-      eyeLx -= hFlickerAmplitude;
-      eyeRx -= hFlickerAmplitude;
-    }
-    hFlickerAlternate = !hFlickerAlternate;
-  }
-
-  // Adding offsets for horizontal flickering/shivering
-  if(vFlicker){
-    if(vFlickerAlternate) {
-      eyeLy += vFlickerAmplitude;
-      eyeRy += vFlickerAmplitude;
-    } else {
-      eyeLy -= vFlickerAmplitude;
-      eyeRy -= vFlickerAmplitude;
-    }
-    vFlickerAlternate = !vFlickerAlternate;
   }
 
   // Cyclops mode, set second eye's size and space between to 0
@@ -637,14 +625,34 @@ void drawEyes(){
     spaceBetweenCurrent = 0;
   }
 
+  // Apply flicker to this frame only. Mutating eyeLx/eyeLy here makes the
+  // offsets feed back into the next frame's interpolation, causing the eyes
+  // to drift and jitter after a laugh or confused animation.
+  int eyeDrawX = eyeLx;
+  int eyeDrawY = eyeLy;
+  if(hFlicker){
+    eyeDrawX += hFlickerAlternate ? hFlickerAmplitude : -hFlickerAmplitude;
+    hFlickerAlternate = !hFlickerAlternate;
+  }
+  if(vFlicker){
+    eyeDrawY += vFlickerAlternate ? vFlickerAmplitude : -vFlickerAmplitude;
+    vFlickerAlternate = !vFlickerAlternate;
+  }
+  if (eyeDrawX < 0) eyeDrawX = 0;
+  if (eyeDrawX > getScreenConstraint_X()) eyeDrawX = getScreenConstraint_X();
+  if (eyeDrawY < 0) eyeDrawY = 0;
+  if (eyeDrawY > getScreenConstraint_Y()) eyeDrawY = getScreenConstraint_Y();
+  const int eyeDrawRightX = eyeDrawX + eyeLwidthCurrent + spaceBetweenCurrent;
+  const int eyeDrawRightY = eyeDrawY;
+
   //// ACTUAL DRAWINGS ////
 
   display->clearDisplay(); // start with a blank screen
 
   // Draw basic eye rectangles
-  display->fillRoundRect(eyeLx, eyeLy, eyeLwidthCurrent, eyeLheightCurrent, eyeLborderRadiusCurrent, MAINCOLOR); // left eye
+  display->fillRoundRect(eyeDrawX, eyeDrawY, eyeLwidthCurrent, eyeLheightCurrent, eyeLborderRadiusCurrent, MAINCOLOR); // left eye
   if (!cyclops){
-    display->fillRoundRect(eyeRx, eyeRy, eyeRwidthCurrent, eyeRheightCurrent, eyeRborderRadiusCurrent, MAINCOLOR); // right eye
+    display->fillRoundRect(eyeDrawRightX, eyeDrawRightY, eyeRwidthCurrent, eyeRheightCurrent, eyeRborderRadiusCurrent, MAINCOLOR); // right eye
   }
 
   // Prepare mood type transitions
@@ -655,37 +663,37 @@ void drawEyes(){
   // Draw tired top eyelids 
     eyelidsTiredHeight = (eyelidsTiredHeight + eyelidsTiredHeightNext)/2;
     if (!cyclops){
-      display->fillTriangle(eyeLx, eyeLy-1, eyeLx+eyeLwidthCurrent, eyeLy-1, eyeLx, eyeLy+eyelidsTiredHeight-1, BGCOLOR); // left eye 
-      display->fillTriangle(eyeRx, eyeRy-1, eyeRx+eyeRwidthCurrent, eyeRy-1, eyeRx+eyeRwidthCurrent, eyeRy+eyelidsTiredHeight-1, BGCOLOR); // right eye
+      display->fillTriangle(eyeDrawX, eyeDrawY-1, eyeDrawX+eyeLwidthCurrent, eyeDrawY-1, eyeDrawX, eyeDrawY+eyelidsTiredHeight-1, BGCOLOR); // left eye
+      display->fillTriangle(eyeDrawRightX, eyeDrawRightY-1, eyeDrawRightX+eyeRwidthCurrent, eyeDrawRightY-1, eyeDrawRightX+eyeRwidthCurrent, eyeDrawRightY+eyelidsTiredHeight-1, BGCOLOR); // right eye
     } else {
       // Cyclops tired eyelids
-      display->fillTriangle(eyeLx, eyeLy-1, eyeLx+(eyeLwidthCurrent/2), eyeLy-1, eyeLx, eyeLy+eyelidsTiredHeight-1, BGCOLOR); // left eyelid half
-      display->fillTriangle(eyeLx+(eyeLwidthCurrent/2), eyeLy-1, eyeLx+eyeLwidthCurrent, eyeLy-1, eyeLx+eyeLwidthCurrent, eyeLy+eyelidsTiredHeight-1, BGCOLOR); // right eyelid half
+      display->fillTriangle(eyeDrawX, eyeDrawY-1, eyeDrawX+(eyeLwidthCurrent/2), eyeDrawY-1, eyeDrawX, eyeDrawY+eyelidsTiredHeight-1, BGCOLOR); // left eyelid half
+      display->fillTriangle(eyeDrawX+(eyeLwidthCurrent/2), eyeDrawY-1, eyeDrawX+eyeLwidthCurrent, eyeDrawY-1, eyeDrawX+eyeLwidthCurrent, eyeDrawY+eyelidsTiredHeight-1, BGCOLOR); // right eyelid half
     }
 
   // Draw angry top eyelids 
     eyelidsAngryHeight = (eyelidsAngryHeight + eyelidsAngryHeightNext)/2;
     if (!cyclops){ 
-      display->fillTriangle(eyeLx, eyeLy-1, eyeLx+eyeLwidthCurrent, eyeLy-1, eyeLx+eyeLwidthCurrent, eyeLy+eyelidsAngryHeight-1, BGCOLOR); // left eye
-      display->fillTriangle(eyeRx, eyeRy-1, eyeRx+eyeRwidthCurrent, eyeRy-1, eyeRx, eyeRy+eyelidsAngryHeight-1, BGCOLOR); // right eye
+      display->fillTriangle(eyeDrawX, eyeDrawY-1, eyeDrawX+eyeLwidthCurrent, eyeDrawY-1, eyeDrawX+eyeLwidthCurrent, eyeDrawY+eyelidsAngryHeight-1, BGCOLOR); // left eye
+      display->fillTriangle(eyeDrawRightX, eyeDrawRightY-1, eyeDrawRightX+eyeRwidthCurrent, eyeDrawRightY-1, eyeDrawRightX, eyeDrawRightY+eyelidsAngryHeight-1, BGCOLOR); // right eye
     } else {
       // Cyclops angry eyelids
-      display->fillTriangle(eyeLx, eyeLy-1, eyeLx+(eyeLwidthCurrent/2), eyeLy-1, eyeLx+(eyeLwidthCurrent/2), eyeLy+eyelidsAngryHeight-1, BGCOLOR); // left eyelid half
-      display->fillTriangle(eyeLx+(eyeLwidthCurrent/2), eyeLy-1, eyeLx+eyeLwidthCurrent, eyeLy-1, eyeLx+(eyeLwidthCurrent/2), eyeLy+eyelidsAngryHeight-1, BGCOLOR); // right eyelid half
+      display->fillTriangle(eyeDrawX, eyeDrawY-1, eyeDrawX+(eyeLwidthCurrent/2), eyeDrawY-1, eyeDrawX+(eyeLwidthCurrent/2), eyeDrawY+eyelidsAngryHeight-1, BGCOLOR); // left eyelid half
+      display->fillTriangle(eyeDrawX+(eyeLwidthCurrent/2), eyeDrawY-1, eyeDrawX+eyeLwidthCurrent, eyeDrawY-1, eyeDrawX+(eyeLwidthCurrent/2), eyeDrawY+eyelidsAngryHeight-1, BGCOLOR); // right eyelid half
     }
 
   // Draw happy bottom eyelids
     eyelidsHappyBottomOffset = (eyelidsHappyBottomOffset + eyelidsHappyBottomOffsetNext)/2;
-    display->fillRoundRect(eyeLx-1, (eyeLy+eyeLheightCurrent)-eyelidsHappyBottomOffset+1, eyeLwidthCurrent+2, eyeLheightDefault, eyeLborderRadiusCurrent, BGCOLOR); // left eye
+    display->fillRoundRect(eyeDrawX-1, (eyeDrawY+eyeLheightCurrent)-eyelidsHappyBottomOffset+1, eyeLwidthCurrent+2, eyeLheightDefault, eyeLborderRadiusCurrent, BGCOLOR); // left eye
     if (!cyclops){ 
-      display->fillRoundRect(eyeRx-1, (eyeRy+eyeRheightCurrent)-eyelidsHappyBottomOffset+1, eyeRwidthCurrent+2, eyeRheightDefault, eyeRborderRadiusCurrent, BGCOLOR); // right eye
+      display->fillRoundRect(eyeDrawRightX-1, (eyeDrawRightY+eyeRheightCurrent)-eyelidsHappyBottomOffset+1, eyeRwidthCurrent+2, eyeRheightDefault, eyeRborderRadiusCurrent, BGCOLOR); // right eye
     }
 
   // Add sweat drops
     if (sweat){
       // Sweat drop 1 -> left corner
       if(sweat1YPos <= sweat1YPosMax){sweat1YPos+=0.5;} // vertical movement from initial to max
-      else {sweat1XPosInitial = random(30); sweat1YPos = 2; sweat1YPosMax = (random(10)+10); sweat1Width = 1; sweat1Height = 2;} // if max vertical position is reached: reset all values for next drop
+      else {sweat1XPosInitial = nextRandom(30); sweat1YPos = 2; sweat1YPosMax = (nextRandom(10)+10); sweat1Width = 1; sweat1Height = 2;} // if max vertical position is reached: reset all values for next drop
       if(sweat1YPos <= sweat1YPosMax/2){sweat1Width+=0.5; sweat1Height+=0.5;} // shape grows in first half of animation ...
       else {sweat1Width-=0.1; sweat1Height-=0.5;} // ... and shrinks in second half of animation
       sweat1XPos = sweat1XPosInitial-(sweat1Width/2); // keep the growing shape centered to initial x position
@@ -694,7 +702,7 @@ void drawEyes(){
 
       // Sweat drop 2 -> center area
       if(sweat2YPos <= sweat2YPosMax){sweat2YPos+=0.5;} // vertical movement from initial to max
-      else {sweat2XPosInitial = random((screenWidth-60))+30; sweat2YPos = 2; sweat2YPosMax = (random(10)+10); sweat2Width = 1; sweat2Height = 2;} // if max vertical position is reached: reset all values for next drop
+      else {sweat2XPosInitial = nextRandom(screenWidth-60)+30; sweat2YPos = 2; sweat2YPosMax = (nextRandom(10)+10); sweat2Width = 1; sweat2Height = 2;} // if max vertical position is reached: reset all values for next drop
       if(sweat2YPos <= sweat2YPosMax/2){sweat2Width+=0.5; sweat2Height+=0.5;} // shape grows in first half of animation ...
       else {sweat2Width-=0.1; sweat2Height-=0.5;} // ... and shrinks in second half of animation
       sweat2XPos = sweat2XPosInitial-(sweat2Width/2); // keep the growing shape centered to initial x position
@@ -703,7 +711,7 @@ void drawEyes(){
 
       // Sweat drop 3 -> right corner
       if(sweat3YPos <= sweat3YPosMax){sweat3YPos+=0.5;} // vertical movement from initial to max
-      else {sweat3XPosInitial = (screenWidth-30)+(random(30)); sweat3YPos = 2; sweat3YPosMax = (random(10)+10); sweat3Width = 1; sweat3Height = 2;} // if max vertical position is reached: reset all values for next drop
+      else {sweat3XPosInitial = (screenWidth-30)+(nextRandom(30)); sweat3YPos = 2; sweat3YPosMax = (nextRandom(10)+10); sweat3Width = 1; sweat3Height = 2;} // if max vertical position is reached: reset all values for next drop
       if(sweat3YPos <= sweat3YPosMax/2){sweat3Width+=0.5; sweat3Height+=0.5;} // shape grows in first half of animation ...
       else {sweat3Width-=0.1; sweat3Height-=0.5;} // ... and shrinks in second half of animation
       sweat3XPos = sweat3XPosInitial-(sweat3Width/2); // keep the growing shape centered to initial x position

@@ -179,7 +179,10 @@ constexpr uint32_t kMaxRetryAfterSec = 120;
 // ---------------------------------------------------------------------------
 constexpr uint32_t kControllerLoopMs = 5;
 constexpr uint32_t kConfusedFaceHoldMs = 1100;  // anim_confused is 500 ms
-constexpr uint32_t kLaughFaceHoldMs = 1000;     // anim_laugh is 500 ms
+constexpr uint32_t kLaughFaceHoldMs = 1000;     // 500 ms bounce + settle hold
+constexpr uint32_t kLaughBounceMs = 500;
+constexpr uint32_t kLaughBounceStepMs = 110;
+constexpr int16_t kLaughBounceAmplitude = 6;
 constexpr uint32_t kBatteryPollMs = 2000;
 constexpr uint8_t kBatterySampleCount = 8;
 constexpr uint32_t kBatteryLowMv = 3400;

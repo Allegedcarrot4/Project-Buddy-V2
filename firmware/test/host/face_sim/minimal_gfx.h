@@ -62,13 +62,17 @@ class MinimalGFX {
   virtual void fillRect(int16_t x, int16_t y, int16_t w, int16_t h,
                         uint16_t color) {
     if (w <= 0 || h <= 0) return;
-    int16_t x0 = clamp(x, 0, WIDTH - 1);
-    int16_t y0 = clamp(y, 0, HEIGHT - 1);
-    int16_t x1 = clamp(x + w - 1, 0, WIDTH - 1);
-    int16_t y1 = clamp(y + h - 1, 0, HEIGHT - 1);
-    if (x0 > x1 || y0 > y1) return;
-    for (int16_t row = y0; row <= y1; ++row) {
-      for (int16_t col = x0; col <= x1; ++col) {
+    int32_t x0 = x;
+    int32_t y0 = y;
+    int32_t x1 = x0 + w;
+    int32_t y1 = y0 + h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > WIDTH) x1 = WIDTH;
+    if (y1 > HEIGHT) y1 = HEIGHT;
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int32_t row = y0; row < y1; ++row) {
+      for (int32_t col = x0; col < x1; ++col) {
         drawPixel(col, row, color);
       }
     }
@@ -87,26 +91,12 @@ class MinimalGFX {
 
     startWrite();
 
-    // Center rectangle.
+    // Match Adafruit_GFX::fillRoundRect(): the center rectangle supplies the
+    // full-height middle, and each circle helper fills a paired top/bottom
+    // corner on one side. The helper's delta extends each corner vertically.
     writeFillRect(x + r, y, w - 2 * r, h, color);
-    // Left and right strips (excluding corners).
-    writeFillRect(x, y + r, r, h - 2 * r, color);
-    writeFillRect(x + w - r, y + r, r, h - 2 * r, color);
-
-    // Four corner circles.
-    int16_t x0 = x + r;
-    int16_t y0 = y + r;
-    int16_t x1 = x + w - r - 1;
-    int16_t y1 = y + h - r - 1;
-
-    // Top-left corner.
-    fillCircleHelper(x0, y0, r, 1, h - 2 * r - 1, color);
-    // Top-right corner.
-    fillCircleHelper(x1, y0, r, 2, h - 2 * r - 1, color);
-    // Bottom-left corner.
-    fillCircleHelper(x0, y1, r, 1, h - 2 * r - 1, color);
-    // Bottom-right corner.
-    fillCircleHelper(x1, y1, r, 2, h - 2 * r - 1, color);
+    fillCircleHelper(x + w - r - 1, y + r, r, 1, h - 2 * r - 1, color);
+    fillCircleHelper(x + r, y + r, r, 2, h - 2 * r - 1, color);
 
     endWrite();
   }
@@ -115,57 +105,57 @@ class MinimalGFX {
   // RoboEyes calls this for eyelids.
   void fillTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
                     int16_t x2, int16_t y2, uint16_t color) {
-    // Sort vertices by Y: y0 <= y1 <= y2.
-    if (y0 > y1) { std::swap(x0, x1); std::swap(y0, y1); }
-    if (y1 > y2) { std::swap(x1, x2); std::swap(y1, y2); }
-    if (y0 > y1) { std::swap(x0, x1); std::swap(y0, y1); }
-
-    if (y0 == y2) {
-      // All points on same horizontal line - nothing to fill.
-      return;
+    int16_t a, b, y, last;
+    // Match Adafruit_GFX's integer scan conversion and edge inclusion.
+    if (y0 > y1) {
+      std::swap(y0, y1);
+      std::swap(x0, x1);
+    }
+    if (y1 > y2) {
+      std::swap(y2, y1);
+      std::swap(x2, x1);
+    }
+    if (y0 > y1) {
+      std::swap(y0, y1);
+      std::swap(x0, x1);
     }
 
     startWrite();
-
-    auto dxdy = [](int16_t x1, int16_t y1, int16_t x2, int16_t y2) -> float {
-      if (y2 == y1) return 0.0f;
-      return static_cast<float>(x2 - x1) / static_cast<float>(y2 - y1);
-    };
-
-    float dx01 = dxdy(x0, y0, x1, y1);
-    float dx02 = dxdy(x0, y0, x2, y2);
-    float dx12 = dxdy(x1, y1, x2, y2);
-
-    // Top triangle (y0 to y1).
-    if (y1 > y0) {
-      float xa = static_cast<float>(x0);
-      float xb = static_cast<float>(x0);
-      for (int16_t y = y0; y <= y1; ++y) {
-        int16_t xstart = clamp(static_cast<int16_t>(std::floor(xa)), 0, WIDTH - 1);
-        int16_t xend = clamp(static_cast<int16_t>(std::floor(xb)), 0, WIDTH - 1);
-        if (xstart > xend) std::swap(xstart, xend);
-        for (int16_t x = xstart; x <= xend; ++x) {
-          writePixel(x, y, color);
-        }
-        xa += dx01;
-        xb += dx02;
-      }
+    if (y0 == y2) {
+      a = b = x0;
+      if (x1 < a) a = x1;
+      else if (x1 > b) b = x1;
+      if (x2 < a) a = x2;
+      else if (x2 > b) b = x2;
+      writeFastHLine(a, y0, b - a + 1, color);
+      endWrite();
+      return;
     }
 
-    // Bottom triangle (y1 to y2).
-    if (y2 > y1) {
-      float xa = static_cast<float>(x1);
-      float xb = static_cast<float>(x0) + dx02 * static_cast<float>(y1 - y0);
-      for (int16_t y = y1; y <= y2; ++y) {
-        int16_t xstart = clamp(static_cast<int16_t>(std::floor(xa)), 0, WIDTH - 1);
-        int16_t xend = clamp(static_cast<int16_t>(std::floor(xb)), 0, WIDTH - 1);
-        if (xstart > xend) std::swap(xstart, xend);
-        for (int16_t x = xstart; x <= xend; ++x) {
-          writePixel(x, y, color);
-        }
-        xa += dx12;
-        xb += dx02;
-      }
+    const int16_t dx01 = x1 - x0, dy01 = y1 - y0;
+    const int16_t dx02 = x2 - x0, dy02 = y2 - y0;
+    const int16_t dx12 = x2 - x1, dy12 = y2 - y1;
+    int32_t sa = 0, sb = 0;
+    last = (y1 == y2) ? y1 : y1 - 1;
+
+    for (y = y0; y <= last; ++y) {
+      a = x0 + sa / dy01;
+      b = x0 + sb / dy02;
+      sa += dx01;
+      sb += dx02;
+      if (a > b) std::swap(a, b);
+      writeFastHLine(a, y, b - a + 1, color);
+    }
+
+    sa = static_cast<int32_t>(dx12) * (y - y1);
+    sb = static_cast<int32_t>(dx02) * (y - y0);
+    for (; y <= y2; ++y) {
+      a = x1 + sa / dy12;
+      b = x0 + sb / dy02;
+      sa += dx12;
+      sb += dx02;
+      if (a > b) std::swap(a, b);
+      writeFastHLine(a, y, b - a + 1, color);
     }
 
     endWrite();
@@ -182,12 +172,6 @@ class MinimalGFX {
   const int16_t HEIGHT;
 
  private:
-  static int16_t clamp(int16_t v, int16_t lo, int16_t hi) {
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
-  }
-
   // Helper for drawing filled circle corners in fillRoundRect.
   void fillCircleHelper(int16_t x0, int16_t y0, int16_t r, int16_t corner,
                         int16_t h, uint16_t color) {
@@ -196,6 +180,10 @@ class MinimalGFX {
     int16_t ddF_y = -2 * r;
     int16_t x = 0;
     int16_t y = r;
+    int16_t px = x;
+    int16_t py = y;
+
+    ++h;
 
     while (x < y) {
       if (f >= 0) {
@@ -207,14 +195,16 @@ class MinimalGFX {
       ddF_x += 2;
       f += ddF_x;
 
-      if (corner & 0x1) {
-        writeFastVLine(x0 + x, y0 - y, 2 * y + 1 + h, color);
-        writeFastVLine(x0 + y, y0 - x, 2 * x + 1 + h, color);
+      if (x < (y + 1)) {
+        if (corner & 1) writeFastVLine(x0 + x, y0 - y, 2 * y + h, color);
+        if (corner & 2) writeFastVLine(x0 - x, y0 - y, 2 * y + h, color);
       }
-      if (corner & 0x2) {
-        writeFastVLine(x0 - x, y0 - y, 2 * y + 1 + h, color);
-        writeFastVLine(x0 - y, y0 - x, 2 * x + 1 + h, color);
+      if (y != py) {
+        if (corner & 1) writeFastVLine(x0 + py, y0 - px, 2 * px + h, color);
+        if (corner & 2) writeFastVLine(x0 - py, y0 - px, 2 * px + h, color);
+        py = y;
       }
+      px = x;
     }
   }
 };

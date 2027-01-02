@@ -46,21 +46,24 @@ void applyMode(RoboEyes<EyesCanvas>& e, FaceMode mode) {
       e.open();
       e.setCuriosity(true);
       e.setAutoblinker(true, 2, 3);
+      e.setIdleMode(true, 4, 3);  // occasional attentive glances
       break;
     case FaceMode::Thinking:
       e.setMood(DEFAULT);
       e.open();
       e.setPosition(N);
       e.setAutoblinker(true, 3, 2);
+      e.setIdleMode(true, 2, 2);  // quicker searching glances
       break;
     case FaceMode::Speaking:
       e.setMood(HAPPY);
       e.open();
+      e.setIdleMode(true, 3, 3);  // relaxed, conversational glances
       break;
     case FaceMode::Laugh:
       e.setMood(HAPPY);
       e.open();
-      e.anim_laugh();
+      // The laugh bounce starts after the eyes finish gliding to center.
       break;
     case FaceMode::Confused:
       e.setMood(DEFAULT);
@@ -70,20 +73,64 @@ void applyMode(RoboEyes<EyesCanvas>& e, FaceMode mode) {
     case FaceMode::Retry:
       e.setMood(TIRED);
       e.open();
+      e.setIdleMode(true, 5, 3);  // slow, patient glances
       break;
     case FaceMode::Quota:
       e.setMood(TIRED);
       e.close();
+      e.setIdleMode(true, 6, 3);  // restrained movement while waiting
       break;
     case FaceMode::Sleeping:
       e.setMood(DEFAULT);
       e.close();
+      e.setIdleMode(true, 8, 4);  // very slow sleepy drift
       break;
     case FaceMode::Auth:
       e.setMood(ANGRY);
       e.open();
       e.setAutoblinker(true, 3, 2);
+      e.setIdleMode(true, 3, 2);  // brief, suspicious side glances
       break;
+  }
+
+  // Hold the emotion's initial pose before the first autonomous glance.
+  if (e.idle) {
+    e.idleAnimationTimer = millis() +
+        static_cast<unsigned long>(e.idleInterval) * 1000UL;
+  }
+}
+
+void updateLaughMotion(RoboEyes<EyesCanvas>& e, FaceMode mode,
+                       bool& bounceStarted, uint32_t& bounceStartedMs,
+                       uint32_t now) {
+  if (mode != FaceMode::Laugh) {
+    bounceStarted = false;
+    return;
+  }
+
+  const int centerX = e.getScreenConstraint_X() / 2;
+  const int centerY = e.getScreenConstraint_Y() / 2;
+  e.eyeLxNext = centerX;
+  if (!bounceStarted) {
+    int dx = e.eyeLx - centerX;
+    int dy = e.eyeLy - centerY;
+    if (dx < 0) dx = -dx;
+    if (dy < 0) dy = -dy;
+    if (dx > 2 || dy > 2) {
+      e.eyeLyNext = centerY;
+      return;
+    }
+    bounceStarted = true;
+    bounceStartedMs = now;
+  }
+
+  const uint32_t elapsed = now - bounceStartedMs;
+  if (elapsed < cfg::kLaughBounceMs) {
+    const bool up = ((elapsed / cfg::kLaughBounceStepMs) & 1u) == 0;
+    e.eyeLyNext = centerY + (up ? -cfg::kLaughBounceAmplitude
+                                : cfg::kLaughBounceAmplitude);
+  } else {
+    e.eyeLyNext = centerY;
   }
 }
 
@@ -237,13 +284,18 @@ void FaceController::run() {
   }
 
   QueueHandle_t q = static_cast<QueueHandle_t>(modeQueue_);
+  bool laughBounceStarted = false;
+  uint32_t laughBounceStartedMs = 0;
   for (;;) {
     FaceMode next = FaceMode::Boot;
     if (xQueueReceive(q, &next, pdMS_TO_TICKS(cfg::kFaceLoopDelayMs)) ==
         pdTRUE) {
       currentMode_.store(next);
+      laughBounceStarted = false;
       applyMode(e, next);
     }
+    updateLaughMotion(e, currentMode_.load(), laughBounceStarted,
+                      laughBounceStartedMs, millis());
     e.update();
     if (!firstFrame_.load() && canvas_.lastFlushOk()) {
       firstFrame_.store(true);

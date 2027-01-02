@@ -13,6 +13,9 @@ venv/
 *.wav
 /tmp/
 
+# Temporary simulator builds; the distributable face_sim.exe remains tracked
+firmware/test/host/face_sim/face_sim_*.exe
+
 # OS
 .DS_Store
 Thumbs.db

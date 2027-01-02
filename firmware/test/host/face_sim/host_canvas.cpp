@@ -17,11 +17,12 @@ bool HostCanvas::init() {
 }
 
 void HostCanvas::drawPixel(int16_t x, int16_t y, uint16_t color) {
-  int16_t cx = (x < 0) ? 0 : (x >= kWidth ? kWidth - 1 : x);
-  int16_t cy = (y < 0) ? 0 : (y >= kHeight ? kHeight - 1 : y);
+  if (x < 0 || x >= kWidth || y < 0 || y >= kHeight) {
+    return;
+  }
   // Palette index 0 = background, anything else = eyes.
-  buf_[static_cast<size_t>(cy) * static_cast<size_t>(kWidth) +
-       static_cast<size_t>(cx)] = (color == 0) ? 0u : 1u;
+  buf_[static_cast<size_t>(y) * static_cast<size_t>(kWidth) +
+       static_cast<size_t>(x)] = (color == 0) ? 0u : 1u;
 }
 
 void HostCanvas::clearDisplay() {
