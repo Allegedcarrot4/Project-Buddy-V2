@@ -83,9 +83,18 @@ model is `nvidia/nemotron-3.5-lightning-30b-a3b`; replies are asked to be short
 and are capped to fit the robot's Kokoro speech path. The API key stays on the
 backend and is never sent to the ESP32.
 
-Set the key as a runtime environment variable for local development, or as a
-Fly secret for the deployed service. Do not commit the key or put it in
-`fly.toml`:
+For local development, copy `.env.example` to `.env` in `backend/` and put
+your key in `NVIDIA_API_KEY`. The backend loads that file automatically;
+process environment variables take precedence. `.env` is ignored by Git and
+Docker. For the deployed service, use a Fly secret instead; do not commit the
+key or put it in `fly.toml`:
+
+```bash
+cp .env.example .env
+# Edit backend/.env and set NVIDIA_API_KEY to your key.
+```
+
+For Fly:
 
 ```bash
 fly secrets set NVIDIA_API_KEY=<your-nvidia-api-key> -a project-buddy-v2
@@ -238,6 +247,10 @@ curl -H "X-API-Key: $API_KEY" https://<app-name>.fly.dev/v1/metrics
 pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 8080
 ```
+
+Local settings can be placed in `backend/.env`; start the service from this
+folder. The `.env.example` file lists the NIM settings without containing a
+real key.
 
 `deploy_to_hf.py` / `deploy_to_hf.ps1` and the Hugging Face frontmatter were
 the earlier Hugging Face Spaces deployment path; they are not used on Fly.io.

@@ -11,6 +11,13 @@ import os
 import tempfile
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+
+# Load the local, gitignored backend/.env file. Existing process variables
+# take precedence, which keeps Fly secrets and PowerShell overrides effective.
+load_dotenv(Path(__file__).with_name(".env"), override=False)
+
 
 def _env(name: str, default: str) -> str:
     return os.environ.get(name, default)
