@@ -178,7 +178,10 @@ constexpr uint32_t kMaxRetryAfterSec = 120;
 // Controller timings and battery thresholds
 // ---------------------------------------------------------------------------
 constexpr uint32_t kControllerLoopMs = 5;
-constexpr uint32_t kConfusedFaceHoldMs = 1100;  // anim_confused is 500 ms
+constexpr uint32_t kConfusedFaceHoldMs = 1100;  // 500 ms shake + settle hold
+constexpr uint32_t kConfusedShakeMs = 500;
+constexpr uint32_t kConfusedShakeStepMs = 80;
+constexpr int16_t kConfusedShakeAmplitude = 7;
 constexpr uint32_t kLaughFaceHoldMs = 1000;     // 500 ms bounce + settle hold
 constexpr uint32_t kLaughBounceMs = 500;
 constexpr uint32_t kLaughBounceStepMs = 110;

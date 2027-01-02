@@ -166,7 +166,7 @@ void applyMode(RoboEyes<HostCanvas>& e, FaceMode mode) {
     case FaceMode::Confused:
       e.setMood(DEFAULT);
       e.open();
-      e.anim_confused();
+      // The shake starts after the eyes finish gliding to center.
       break;
     case FaceMode::Retry:
       e.setMood(TIRED);
@@ -198,18 +198,20 @@ void applyMode(RoboEyes<HostCanvas>& e, FaceMode mode) {
   }
 }
 
-void updateLaughMotion(RoboEyes<HostCanvas>& e, FaceMode mode,
-                       bool& bounceStarted, uint32_t& bounceStartedMs,
-                       uint32_t now) {
-  if (mode != FaceMode::Laugh) {
-    bounceStarted = false;
+void updateFaceMotion(RoboEyes<HostCanvas>& e, FaceMode mode,
+                      bool& motionStarted, uint32_t& motionStartedMs,
+                      uint32_t now) {
+  const bool laughing = mode == FaceMode::Laugh;
+  const bool confused = mode == FaceMode::Confused;
+  if (!laughing && !confused) {
+    motionStarted = false;
     return;
   }
 
   const int centerX = e.getScreenConstraint_X() / 2;
   const int centerY = e.getScreenConstraint_Y() / 2;
   e.eyeLxNext = centerX;
-  if (!bounceStarted) {
+  if (!motionStarted) {
     int dx = e.eyeLx - centerX;
     int dy = e.eyeLy - centerY;
     if (dx < 0) dx = -dx;
@@ -218,16 +220,31 @@ void updateLaughMotion(RoboEyes<HostCanvas>& e, FaceMode mode,
       e.eyeLyNext = centerY;
       return;
     }
-    bounceStarted = true;
-    bounceStartedMs = now;
+    motionStarted = true;
+    motionStartedMs = now;
   }
 
-  const uint32_t elapsed = now - bounceStartedMs;
-  if (elapsed < cfg::kLaughBounceMs) {
-    const bool up = ((elapsed / cfg::kLaughBounceStepMs) & 1u) == 0;
-    e.eyeLyNext = centerY + (up ? -cfg::kLaughBounceAmplitude
-                                : cfg::kLaughBounceAmplitude);
+  if (laughing) {
+    const uint32_t elapsed = now - motionStartedMs;
+    if (elapsed < cfg::kLaughBounceMs) {
+      const bool up = ((elapsed / cfg::kLaughBounceStepMs) & 1u) == 0;
+      e.eyeLyNext = centerY + (up ? -cfg::kLaughBounceAmplitude
+                                  : cfg::kLaughBounceAmplitude);
+    } else {
+      e.eyeLyNext = centerY;
+    }
   } else {
+    const uint32_t elapsed = now - motionStartedMs;
+    if (elapsed < cfg::kConfusedShakeMs) {
+      const bool left = ((elapsed / cfg::kConfusedShakeStepMs) & 1u) == 0;
+      e.eyeLxNext = centerX + (left ? -cfg::kConfusedShakeAmplitude
+                                    : cfg::kConfusedShakeAmplitude);
+    }
+    e.eyeLyNext = centerY;
+  }
+  if ((!laughing && now - motionStartedMs >= cfg::kConfusedShakeMs) ||
+      (laughing && now - motionStartedMs >= cfg::kLaughBounceMs)) {
+    e.eyeLxNext = centerX;
     e.eyeLyNext = centerY;
   }
 }
@@ -275,8 +292,8 @@ void snapGeometry(RoboEyes<HostCanvas>& e) {
 void runMode(RoboEyes<HostCanvas>& e, HostCanvas& canvas, FaceMode mode,
              uint32_t frames) {
   applyMode(e, mode);
-  bool laughBounceStarted = false;
-  uint32_t laughBounceStartedMs = 0;
+  bool expressionMotionStarted = false;
+  uint32_t expressionMotionStartedMs = 0;
 
   // Update window title to show current mode.
   std::string title = "Project Buddy - Face Simulator (" +
@@ -293,8 +310,9 @@ void runMode(RoboEyes<HostCanvas>& e, HostCanvas& canvas, FaceMode mode,
       std::exit(0);
     }
     const unsigned long priorFrameTime = e.fpsTimer;
-    updateLaughMotion(e, mode, laughBounceStarted, laughBounceStartedMs,
-                      static_cast<uint32_t>(millis()));
+    updateFaceMotion(e, mode, expressionMotionStarted,
+                     expressionMotionStartedMs,
+                     static_cast<uint32_t>(millis()));
     e.update();
     if (e.fpsTimer != priorFrameTime) {
       ++renderedFrames;

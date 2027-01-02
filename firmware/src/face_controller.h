@@ -18,7 +18,7 @@ enum class FaceMode : uint8_t {
   Thinking,     // neutral, looking up then searching glances
   Speaking,     // HAPPY
   Laugh,        // HAPPY + center-first vertical bounce (~1 s)
-  Confused,     // DEFAULT + anim_confused() (one-shot; controller holds ~1.1 s)
+  Confused,     // DEFAULT + center-first horizontal shake (~1.1 s)
   Retry,        // TIRED (retry wait / re-upload)
   Quota,        // TIRED with eyes closed
   Sleeping,     // sleepy: eyes closed (network/TLS/service unavailable)

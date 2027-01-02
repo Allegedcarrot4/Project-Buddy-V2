@@ -154,7 +154,7 @@ RoboEyes animated eyes are mapped to system states:
 | Thinking | DEFAULT | Starts looking up, then searches with quicker glances |
 | Speaking | HAPPY | Eyes open, smiling |
 | Laugh | HAPPY + center-first vertical bounce | One-shot bounce, ~1 s, then idle |
-| Confused | DEFAULT + `anim_confused()` | One-shot shake, ~1.1 s, then idle |
+| Confused | DEFAULT + center-first horizontal shake | One-shot shake, ~1.1 s, then idle |
 | Retry | TIRED | Waiting to retry (max 2 attempts) |
 | Quota | TIRED + closed | GPU quota exceeded, stop retrying |
 | Sleeping | DEFAULT + closed | Service unavailable, wake on tap |
