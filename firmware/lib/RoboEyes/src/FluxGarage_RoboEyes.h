@@ -330,42 +330,42 @@ void setPosition(unsigned char position)
     case N:
       // North, top center
       eyeLxNext = getScreenConstraint_X()/2;
-      eyeLyNext = 0;
+      eyeLyNext = getScreenMinY();
       break;
     case NE:
       // North-east, top right
-      eyeLxNext = getScreenConstraint_X();
-      eyeLyNext = 0;
+      eyeLxNext = getScreenMaxX();
+      eyeLyNext = getScreenMinY();
       break;
     case E:
       // East, middle right
-      eyeLxNext = getScreenConstraint_X();
+      eyeLxNext = getScreenMaxX();
       eyeLyNext = getScreenConstraint_Y()/2;
       break;
     case SE:
       // South-east, bottom right
-      eyeLxNext = getScreenConstraint_X();
-      eyeLyNext = getScreenConstraint_Y();
+      eyeLxNext = getScreenMaxX();
+      eyeLyNext = getScreenMaxY();
       break;
     case S:
       // South, bottom center
       eyeLxNext = getScreenConstraint_X()/2;
-      eyeLyNext = getScreenConstraint_Y();
+      eyeLyNext = getScreenMaxY();
       break;
     case SW:
       // South-west, bottom left
-      eyeLxNext = 0;
-      eyeLyNext = getScreenConstraint_Y();
+      eyeLxNext = getScreenMinX();
+      eyeLyNext = getScreenMaxY();
       break;
     case W:
       // West, middle left
-      eyeLxNext = 0;
+      eyeLxNext = getScreenMinX();
       eyeLyNext = getScreenConstraint_Y()/2;
       break;
     case NW:
       // North-west, top left
-      eyeLxNext = 0;
-      eyeLyNext = 0;
+      eyeLxNext = getScreenMinX();
+      eyeLyNext = getScreenMinY();
       break;
     default:
       // Middle center
@@ -440,6 +440,44 @@ int getScreenConstraint_X(){
 // Returns the max y position for left eye
 int getScreenConstraint_Y(){
  return screenHeight-eyeLheightDefault; // using default height here, because height will vary when blinking and in curious mode
+}
+
+// Optional inset for automated and predefined gaze targets.
+byte screenEdgeMargin = 0;
+
+void setScreenEdgeMargin(byte margin) {
+  screenEdgeMargin = margin;
+}
+
+int getScreenMinX() {
+  int margin = screenEdgeMargin;
+  const int halfLimit = getScreenConstraint_X() / 2;
+  if (margin > halfLimit) margin = halfLimit;
+  return margin;
+}
+
+int getScreenMaxX() {
+  return getScreenConstraint_X() - getScreenMinX();
+}
+
+int getScreenMinY() {
+  int tallestEye = eyeLheightDefault + eyeLheightOffset;
+  const int rightEyeHeight = eyeRheightDefault + eyeRheightOffset;
+  if (rightEyeHeight > tallestEye) tallestEye = rightEyeHeight;
+  int available = screenHeight - tallestEye;
+  if (available < 0) available = 0;
+  int margin = screenEdgeMargin;
+  if (margin > available / 2) margin = available / 2;
+  return margin;
+}
+
+int getScreenMaxY() {
+  int tallestEye = eyeLheightDefault + eyeLheightOffset;
+  const int rightEyeHeight = eyeRheightDefault + eyeRheightOffset;
+  if (rightEyeHeight > tallestEye) tallestEye = rightEyeHeight;
+  int available = screenHeight - tallestEye;
+  if (available < 0) available = 0;
+  return available - getScreenMinY();
 }
 
 
@@ -612,8 +650,12 @@ void drawEyes(){
   // Idle - eyes moving to random positions on screen
   if(idle){
     if(millis() >= idleAnimationTimer){
-      eyeLxNext = nextRandom(getScreenConstraint_X());
-      eyeLyNext = nextRandom(getScreenConstraint_Y());
+      const int minX = getScreenMinX();
+      const int minY = getScreenMinY();
+      const int maxX = getScreenMaxX();
+      const int maxY = getScreenMaxY();
+      eyeLxNext = minX + nextRandom(maxX - minX + 1);
+      eyeLyNext = minY + nextRandom(maxY - minY + 1);
       idleAnimationTimer = millis()+(idleInterval*1000)+(nextRandom(idleIntervalVariation)*1000); // calculate next time for eyes repositioning
     }
   }
@@ -638,10 +680,10 @@ void drawEyes(){
     eyeDrawY += vFlickerAlternate ? vFlickerAmplitude : -vFlickerAmplitude;
     vFlickerAlternate = !vFlickerAlternate;
   }
-  if (eyeDrawX < 0) eyeDrawX = 0;
-  if (eyeDrawX > getScreenConstraint_X()) eyeDrawX = getScreenConstraint_X();
-  if (eyeDrawY < 0) eyeDrawY = 0;
-  if (eyeDrawY > getScreenConstraint_Y()) eyeDrawY = getScreenConstraint_Y();
+  if (eyeDrawX < getScreenMinX()) eyeDrawX = getScreenMinX();
+  if (eyeDrawX > getScreenMaxX()) eyeDrawX = getScreenMaxX();
+  if (eyeDrawY < getScreenMinY()) eyeDrawY = getScreenMinY();
+  if (eyeDrawY > getScreenMaxY()) eyeDrawY = getScreenMaxY();
   const int eyeDrawRightX = eyeDrawX + eyeLwidthCurrent + spaceBetweenCurrent;
   const int eyeDrawRightY = eyeDrawY;
 

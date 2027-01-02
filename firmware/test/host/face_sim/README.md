@@ -70,6 +70,7 @@ Valid modes: `idle`, `listening`, `thinking`, `speaking`, `laugh`,
 
 - Display: 320×172 (landscape)
 - Eyes: 36×36 px, border radius 8, spacing 10
+- Gaze targets stay at least 8 px from the display edge
 - Centered at (119, 68)
 - Window: 960×516 (3× scale)
 - Frame rate: 30 fps (~33ms per frame)

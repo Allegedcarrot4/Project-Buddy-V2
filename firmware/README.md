@@ -163,6 +163,7 @@ RoboEyes animated eyes are mapped to system states:
 ### Display Geometry (320×172 landscape)
 - Eye size: 36×36 px, border radius 8
 - Eye spacing: 10 px
+- Gaze targets stay at least 8 px from the display edge
 - Centered at (119, 68)
 - Colors: background black (0x0000), eyes pure white (0xFFFF)
 

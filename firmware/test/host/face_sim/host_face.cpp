@@ -393,6 +393,7 @@ int main(int argc, char* argv[]) {
   eyes.setHeight(kEyeHeight, kEyeHeight);
   eyes.setBorderradius(kEyeRadius, kEyeRadius);
   eyes.setSpacebetween(kEyeSpacing);
+  eyes.setScreenEdgeMargin(cfg::kFaceEdgeMargin);
   snapGeometry(eyes);
 
   // Draw an initial frame so the canvas is not blank.

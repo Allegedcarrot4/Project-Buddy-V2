@@ -49,6 +49,7 @@ constexpr uint8_t kEyeWidth = 36;
 constexpr uint8_t kEyeHeight = 36;
 constexpr uint8_t kEyeRadius = 8;
 constexpr int16_t kEyeSpacing = 10;
+constexpr uint8_t kFaceEdgeMargin = 8;
 constexpr int16_t kEyeCenterX = (kDisplayWidth - (2 * kEyeWidth + kEyeSpacing)) / 2;  // 119
 constexpr int16_t kEyeCenterY = (kDisplayHeight - kEyeHeight) / 2;                    // 68
 

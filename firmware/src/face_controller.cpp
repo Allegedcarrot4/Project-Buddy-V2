@@ -258,6 +258,7 @@ void FaceController::run() {
   e.setHeight(cfg::kEyeHeight, cfg::kEyeHeight);
   e.setBorderradius(cfg::kEyeRadius, cfg::kEyeRadius);
   e.setSpacebetween(cfg::kEyeSpacing);
+  e.setScreenEdgeMargin(cfg::kFaceEdgeMargin);
 
   // RoboEyes derives its constructor defaults from a 128x64 display, so snap
   // the current/public geometry to the centred layout for 320x172 landscape.
